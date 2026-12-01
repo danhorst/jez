@@ -1,0 +1,59 @@
+detectors:
+  # Private helpers that format or parse external data are not misplaced behavior.
+  UtilityFunction:
+    public_methods_only: true
+    # Disables keeps no state, but its role still requires an instance.
+    exclude:
+      - "RubyQuality::Measures::Disables#observe"
+  # Reek counts each block body as statements, so a four-line method can reach seven.
+  TooManyStatements:
+    max_statements: 7
+  # A second read of a Data member is clearer than a local variable.
+  DuplicateMethodCall:
+    max_calls: 2
+  # group_by followed by map is one idea, not nested logic.
+  NestedIterators:
+    max_allowed_nesting: 2
+  # Keyword arguments name themselves.
+  LongParameterList:
+    max_params: 5
+    exclude:
+      - "RubyQuality::Observation#initialize"
+  # Tool adapters exist to read the tool's output, so they envy it by design.
+  FeatureEnvy:
+    exclude:
+      - "RubyQuality::Measures"
+      - "JezEval::Transcript"
+
+directories:
+  "tests":
+    DuplicateMethodCall:
+      enabled: false
+    FeatureEnvy:
+      enabled: false
+    InstanceVariableAssumption:
+      enabled: false
+    IrresponsibleModule:
+      enabled: false
+    TooManyStatements:
+      enabled: false
+    UtilityFunction:
+      enabled: false
+  # Hidden acceptance tests for eval fixtures are tests too.
+  "evals/fixtures/*/hidden":
+    BooleanParameter:
+      enabled: false
+    DuplicateMethodCall:
+      enabled: false
+    Attribute:
+      enabled: false
+    InstanceVariableAssumption:
+      enabled: false
+    TooManyStatements:
+      enabled: false
+  # Reference solutions' tests for eval fixtures are tests too.
+  "evals/fixtures/*/reference/test":
+    InstanceVariableAssumption:
+      enabled: false
+    IrresponsibleModule:
+      enabled: false

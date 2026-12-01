@@ -1,0 +1,5 @@
+#!/bin/sh
+# Run jez-eval on jez's pinned Ruby.
+set -eu
+skill_dir=$(CDPATH='' cd -- "$(dirname -- "$(realpath -- "$0")")/.." && pwd -P)
+exec mise -C "$skill_dir" exec -- ruby "$skill_dir/scripts/jez_eval.rb" "$@"

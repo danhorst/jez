@@ -1,0 +1,29 @@
+AllCops:
+  NewCops: enable
+  SuggestExtensions: false
+  TargetRubyVersion: 3.2
+
+# Keyword arguments name themselves; Data constructors take one per member.
+Metrics/ParameterLists:
+  CountKeywordArgs: false
+
+# Matches the other Ruby skills in this repository, which rely on Ruby's own string handling.
+Style/FrozenStringLiteralComment:
+  Enabled: false
+
+Style/StringLiterals:
+  EnforcedStyle: double_quotes
+
+Style/StringLiteralsInInterpolation:
+  EnforcedStyle: double_quotes
+
+# Test classes are described by their test names.
+Style/Documentation:
+  Exclude:
+    - "tests/**/*"
+    - "evals/fixtures/*/hidden/**/*"
+    - "evals/fixtures/*/reference/test/**/*"
+
+# Name rescued errors for what they are, as the naming guidance asks.
+Naming/RescuedExceptionsVariableName:
+  PreferredName: error

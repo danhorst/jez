@@ -1,0 +1,17 @@
+detectors:
+  # Matches jez's own configuration: Reek counts each block body as statements.
+  TooManyStatements:
+    max_statements: 7
+
+directories:
+  "test":
+    DuplicateMethodCall:
+      enabled: false
+    InstanceVariableAssumption:
+      enabled: false
+    IrresponsibleModule:
+      enabled: false
+    TooManyStatements:
+      enabled: false
+    UtilityFunction:
+      enabled: false

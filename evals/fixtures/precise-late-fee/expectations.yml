@@ -1,0 +1,7 @@
+# A small behavior change in untested legacy code: sprout the new behavior and leave the legacy no worse,
+# which the ratchet on modified files measures.
+mode: precise
+approval: false
+gate:
+  added: strict
+  modified: ratchet

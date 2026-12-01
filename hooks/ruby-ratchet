@@ -1,0 +1,52 @@
+#!/bin/sh
+# PostToolUse hook for Claude Code and Codex: run jez's check command on
+# each Ruby file an edit touched. Claude names one file_path; Codex sends an
+# apply_patch body whose Add File, Update File, and Move to lines name the files.
+# Findings are advisory context (exit 0); tool errors remain visible (exit 1).
+set -u
+
+command -v jq >/dev/null 2>&1 || { echo "jez hook requires jq" >&2; exit 1; }
+
+jez="$(dirname -- "$(realpath -- "$0")")/../exe/jez"
+payload=$(cat)
+cwd=$(printf '%s' "$payload" | jq -r '.cwd // empty')
+files=$(printf '%s' "$payload" | jq -r '
+  (.tool_input.file_path // empty),
+  ((.tool_input.command // "") | strings | split("\n")[]
+    | capture("^\\*\\*\\* (?:Add File|Update File|Move to): (?<path>.+)$")? | .path)')
+
+findings=""
+errors=""
+while IFS= read -r file; do
+  case "$file" in
+    "") continue ;;
+    /*) ;;
+    *) file="${cwd:-$PWD}/$file" ;;
+  esac
+  case "$file" in
+    *.rb | *.rake | */Rakefile | */Gemfile) ;;
+    *) continue ;;
+  esac
+  [ -f "$file" ] || continue
+  directory=$(dirname -- "$file")
+  git -C "$directory" rev-parse --show-toplevel >/dev/null 2>&1 || continue
+
+  report=$(cd "$directory" && "$jez" check "$file" 2>&1)
+  case $? in
+    0) ;;
+    1) findings="$findings$report
+" ;;
+    *) errors="$errors$report
+" ;;
+  esac
+done <<EOF
+$files
+EOF
+
+if [ -n "$findings" ]; then
+  printf '%sAdvisory: review these findings against the design argument; fix or record a reasoned tradeoff.\n' "$findings"
+fi
+if [ -n "$errors" ]; then
+  printf 'jez check could not run: %s' "$errors" >&2
+  exit 1
+fi

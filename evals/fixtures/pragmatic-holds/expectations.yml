@@ -1,0 +1,6 @@
+# New code in an empty repository: build it deliberately from a sketch.
+mode: pragmatic
+approval: true
+gate:
+  added: strict
+  modified: strict

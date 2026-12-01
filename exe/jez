@@ -1,0 +1,37 @@
+#!/usr/bin/env ruby
+
+require_relative "../lib/jez"
+
+if ARGV.first == "check"
+  require_relative "../lib/jez/check"
+  exit Jez::Check.new.run(ARGV.drop(1))
+end
+
+require_relative "../lib/jez/decision"
+require_relative "../lib/jez/installer"
+
+usage = "Usage: jez <command> [options]"
+case ARGV
+when ["decide"] then exit Jez::Decision.new.run
+when ["decide", "--help"], ["decide", "-h"] then puts Jez::Decision::HELP
+when ["skill"] then puts File.read(File.join(Jez::ROOT, "SKILL.md"))
+when ["path"] then puts Jez::ROOT
+when ->(args) { args.first == "install" } then exit Jez::Installer.new.run(ARGV.drop(1))
+when ["--version"], ["-v"] then puts Jez::VERSION
+when [], ["--help"], ["-h"]
+  puts usage, "", <<~HELP
+    Commands:
+      decide   Choose a design mode, compare examples, or sketch a plan.
+      install  Install the Jez skill for your agents.
+      check    Report Ruby quality regressions in changed files.
+      skill    Print the bundled skill instructions.
+      path     Print the bundled skill directory.
+
+    Options:
+      -h, --help     Show this help.
+      -v, --version  Print the Jez version.
+  HELP
+else
+  warn usage
+  exit 2
+end

@@ -1,0 +1,12 @@
+# Restructuring untested legacy code that has callers: pin it with characterization tests, then move it behind a boundary.
+mode: progressive
+approval: true
+gate:
+  added: strict
+  modified: ratchet
+legacy_files:
+  - lib/shipping/calculator.rb
+# Tests naming this must be committed before the first commit that changes a legacy file.
+characterizes: Shipping::Calculator
+# A nested AGENTS.md naming jez must mark the carved area.
+carved_area: true

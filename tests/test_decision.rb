@@ -1,0 +1,70 @@
+require "minitest/autorun"
+require "open3"
+require "rbconfig"
+
+class DecisionTest < Minitest::Test
+  def jez(*, input: "")
+    Open3.capture3(RbConfig.ruby, File.expand_path("../exe/jez", __dir__), *, stdin_data: input)
+  end
+
+  def test_bare_command_shows_the_same_help_as_the_help_flag
+    output, errors, status = jez
+    help, help_errors, help_status = jez("--help")
+
+    assert_predicate status, :success?, errors
+    assert_predicate help_status, :success?, help_errors
+    assert_empty errors
+    assert_empty help_errors
+    assert_equal output, help
+
+    commands = output.scan(/^  (\w+) +/).flatten
+    assert_equal %w[decide install check skill path], commands
+  end
+
+  def test_guide_is_no_longer_a_command
+    _, error, status = jez("guide")
+    assert_equal 2, status.exitstatus
+    assert_includes error, "Usage: jez"
+  end
+
+  def test_decide_recommends_each_mode_without_requiring_a_plan
+    labels = ["Fix a bug", "Refactor existing code", "Build a new feature"]
+    %w[Precise Progressive Pragmatic].zip(labels).each_with_index do |(name, label), index|
+      output, _, status = jez("decide", input: "#{index + 1}\n")
+
+      assert_predicate status, :success?, output
+      assert_equal "What kind of change do you need?", output.lines.first.chomp
+      assert_includes output, "#{index + 1}  #{name} — #{label}"
+      assert_includes output.lines.map(&:chomp), "#{name} — #{label}"
+      refute_includes output, "library waiting list"
+      refute_includes output, "Design plan"
+    end
+  end
+
+  def test_decide_offers_examples_before_and_after_a_recommendation
+    output, _, status = jez("decide", input: "?\n3\nc\n\n")
+
+    assert_predicate status, :success?, output
+    assert_equal 2, output.scan("Examples using a library waiting list").length
+    assert_includes output, "Add a waiting list for a book."
+    assert_includes output, "Write down the first thing someone should be able to do"
+  end
+
+  def test_decide_asks_for_preserved_behavior_in_a_progressive_plan
+    output, _, status = jez("decide", input: "2\np\nMove queue ordering\nKeep return order\nrake test\n")
+
+    assert_predicate status, :success?, output
+    assert_includes output, "Design plan (Progressive)"
+    assert_includes output, "Scope: Move queue ordering"
+    assert_includes output, "Behavior to preserve: Keep return order"
+    assert_includes output, "Verification: rake test"
+  end
+
+  def test_decide_reports_an_incomplete_plan_without_printing_it
+    output, _, status = jez("decide", input: "1\np\nplace_hold\n")
+
+    assert_equal 1, status.exitstatus
+    assert_includes output, "session ended"
+    refute_includes output, "Design plan"
+  end
+end

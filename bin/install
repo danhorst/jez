@@ -1,0 +1,19 @@
+#!/bin/sh
+# Install jez's pinned Ruby toolchain and, for each harness named, the hook that
+# runs jez check after each Ruby edit. Safe to run repeatedly.
+# Usage: bin/install [--claude [SETTINGS]] [--codex [HOOKS]]
+set -eu
+
+skill_dir=$(CDPATH='' cd -- "$(dirname -- "$(realpath -- "$0")")/.." && pwd -P)
+
+if ! command -v mise >/dev/null 2>&1; then
+  echo "jez install: mise is required to provide the pinned Ruby" >&2
+  exit 1
+fi
+
+mise trust --quiet "$skill_dir/mise.toml"
+mise -C "$skill_dir" install --quiet
+BUNDLE_GEMFILE="$skill_dir/Gemfile" mise -C "$skill_dir" exec -- bundle install --quiet
+echo "jez toolchain installed"
+
+mise -C "$skill_dir" exec -- ruby "$skill_dir/scripts/install.rb" "$@"
