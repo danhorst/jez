@@ -18,101 +18,144 @@ class ToolchainTest < Minitest::Test
     end
   end
 
-  def test_project_rubocop_uses_project_runtime_and_bundle
-    Dir.mktmpdir do |directory|
-      File.write(File.join(directory, "Gemfile"), "")
-      shell = RecordingShell.new(exit_code: 1)
-      toolchain = RubyQuality::Toolchain.new(directory:, shell:)
-      assert_equal "output", toolchain.run("rubocop", "--stdin", "a.rb", stdin: "source", accept: [0, 1])
-      argv, options = shell.calls.fetch(0)
-      assert_equal ["mise", "-C", directory, "exec", "--", "bundle", "exec", "rubocop", "--stdin", "a.rb"], argv
-      assert_equal File.join(directory, "Gemfile"), options[:env]["BUNDLE_GEMFILE"]
-      assert_equal "source", options[:stdin]
-      assert_equal directory, options[:chdir]
-      %w[RUBYOPT RUBYLIB GEM_HOME GEM_PATH].each do |name|
-        assert options[:env].key?(name)
-        assert_nil options[:env][name]
+  class ProjectExtension
+    GEMSPEC = <<~GEMSPEC.freeze
+      Gem::Specification.new do |spec|
+        spec.name = "quality_extension"
+        spec.version = "1.0.0"
+        spec.summary = "Project-only RuboCop extension"
+        spec.authors = ["Test"]
+        spec.files = ["lib/quality_extension.rb"]
       end
-      ENV.keys.grep(/\ABUNDLE_/).reject { |name| name == "BUNDLE_GEMFILE" }.each do |name|
-        assert_nil options[:env][name]
-      end
-    end
-  end
+    GEMSPEC
 
-  def test_other_tools_and_unbundled_projects_use_pinned_bundle
-    Dir.mktmpdir do |directory|
-      shell = RecordingShell.new
-      toolchain = RubyQuality::Toolchain.new(directory:, shell:)
-      toolchain.run("rubocop")
-      File.write(File.join(directory, "Gemfile"), "")
-      toolchain.run("reek")
-      assert_equal [%w[bundle exec rubocop], %w[bundle exec reek]], shell.calls.map(&:first)
-      shell.calls.map(&:last).each do |options|
-        assert_equal RubyQuality::Toolchain::GEMFILE, options[:env]["BUNDLE_GEMFILE"]
-      end
-    end
-  end
-
-  def test_project_failure_does_not_fall_back_to_pinned_rubocop
-    Dir.mktmpdir do |directory|
-      File.write(File.join(directory, "gems.rb"), "")
-      shell = RecordingShell.new(exit_code: 2)
-      toolchain = RubyQuality::Toolchain.new(directory:, shell:)
-      error = assert_raises(RubyQuality::ToolError) { toolchain.run("rubocop") }
-      assert_match "plugin failed", error.message
-      assert_equal 1, shell.calls.size
-      assert_equal File.join(directory, "gems.rb"), shell.calls.first.last[:env]["BUNDLE_GEMFILE"]
-    end
-  end
-
-  def test_rubocop_loads_an_extension_only_available_in_the_project_bundle
-    Dir.mktmpdir do |directory|
-      FileUtils.mkdir_p(File.join(directory, "extension/lib"))
-      File.write(File.join(directory, "extension/quality_extension.gemspec"), <<~GEMSPEC)
-        Gem::Specification.new do |spec|
-          spec.name = "quality_extension"
-          spec.version = "1.0.0"
-          spec.summary = "Project-only RuboCop extension"
-          spec.authors = ["Test"]
-          spec.files = ["lib/quality_extension.rb"]
-        end
-      GEMSPEC
-      File.write(File.join(directory, "extension/lib/quality_extension.rb"), <<~RUBY)
-        require "rubocop"
-        module RuboCop
-          module Cop
-            module QualityExtension
-              class ForbiddenSend < Base
-                MSG = "Project extension loaded."
-                def on_send(node)
-                  add_offense(node) if node.method_name == :forbidden
-                end
+    SOURCE = <<~RUBY.freeze
+      require "rubocop"
+      module RuboCop
+        module Cop
+          module QualityExtension
+            class ForbiddenSend < Base
+              MSG = "Project extension loaded."
+              def on_send(node)
+                add_offense(node) if node.method_name == :forbidden
               end
             end
           end
         end
-      RUBY
-      File.write(File.join(directory, "Gemfile"), <<~GEMFILE)
-        eval_gemfile #{RubyQuality::Toolchain::GEMFILE.inspect}
-        gem "quality_extension", path: "extension"
-      GEMFILE
-      File.write(File.join(directory, ".rubocop.yml"), <<~YAML)
-        require:
-          - quality_extension
-        AllCops:
-          NewCops: disable
-          SuggestExtensions: false
-        QualityExtension/ForbiddenSend:
-          Enabled: true
-      YAML
-      env = { "BUNDLE_GEMFILE" => File.join(directory, "Gemfile"), "RUBYOPT" => nil, "RUBYLIB" => nil }
-      result = RubyQuality::Shell.new.run("bundle", "lock", "--local", env:, chdir: directory)
-      assert result.success?, result.stderr
-      toolchain = RubyQuality::Toolchain.new(directory:)
-      output = toolchain.run("rubocop", "--cache", "false", "--format", "json", "--stdin", "example.rb",
-                             stdin: "forbidden\n", accept: [0, 1])
-      offenses = JSON.parse(output).fetch("files").flat_map { |file| file.fetch("offenses") }
-      assert_includes offenses.map { |offense| offense.fetch("cop_name") }, "QualityExtension/ForbiddenSend"
+      end
+    RUBY
+
+    GEMFILE = <<~GEMFILE.freeze
+      eval_gemfile #{RubyQuality::Toolchain::GEMFILE.inspect}
+      gem "quality_extension", path: "extension"
+    GEMFILE
+
+    CONFIG = <<~YAML.freeze
+      require:
+        - quality_extension
+      AllCops:
+        NewCops: disable
+        SuggestExtensions: false
+      QualityExtension/ForbiddenSend:
+        Enabled: true
+    YAML
+
+    def initialize(directory)
+      @directory = directory
     end
+
+    def install
+      FileUtils.mkdir_p(File.join(@directory, "extension/lib"))
+      files = {
+        "extension/quality_extension.gemspec" => GEMSPEC,
+        "extension/lib/quality_extension.rb" => SOURCE,
+        ".rubocop.yml" => CONFIG,
+        "Gemfile" => GEMFILE
+      }
+      files.each { |path, content| File.write(File.join(@directory, path), content) }
+      lock_bundle
+    end
+
+    private
+
+    def lock_bundle
+      gemfile = File.join(@directory, "Gemfile")
+      env = { "BUNDLE_GEMFILE" => gemfile, "RUBYOPT" => nil, "RUBYLIB" => nil }
+      RubyQuality::Shell.new.run("bundle", "lock", "--local", env:, chdir: @directory)
+    end
+  end
+
+  def setup
+    @directory = Dir.mktmpdir("jez-toolchain")
+  end
+
+  def teardown
+    FileUtils.remove_entry(@directory)
+  end
+
+  def test_project_rubocop_uses_project_runtime_and_bundle
+    gemfile = write_file("Gemfile", "")
+    shell = RecordingShell.new(exit_code: 1)
+    toolchain = RubyQuality::Toolchain.new(directory: @directory, shell:)
+    assert_equal "output", toolchain.run("rubocop", "--stdin", "a.rb", stdin: "source", accept: [0, 1])
+    argv, options = shell.calls.fetch(0)
+    assert_equal ["mise", "-C", @directory, "exec", "--", "bundle", "exec", "rubocop", "--stdin", "a.rb"], argv
+    assert_equal "source", options.fetch(:stdin)
+    assert_equal @directory, options.fetch(:chdir)
+    assert_project_environment(options.fetch(:env), gemfile)
+  end
+
+  def test_other_tools_and_unbundled_projects_use_pinned_bundle
+    shell = RecordingShell.new
+    toolchain = RubyQuality::Toolchain.new(directory: @directory, shell:)
+    toolchain.run("rubocop")
+    write_file("Gemfile", "")
+    toolchain.run("reek")
+    assert_equal [%w[bundle exec rubocop], %w[bundle exec reek]], shell.calls.map(&:first)
+    shell.calls.map(&:last).each { |options| assert_pinned_bundle(options) }
+  end
+
+  def test_project_failure_does_not_fall_back_to_pinned_rubocop
+    gemfile = write_file("gems.rb", "")
+    shell = RecordingShell.new(exit_code: 2)
+    toolchain = RubyQuality::Toolchain.new(directory: @directory, shell:)
+    error = assert_raises(RubyQuality::ToolError) { toolchain.run("rubocop") }
+    assert_match "plugin failed", error.message
+    gemfiles = shell.calls.map { |_, options| options.fetch(:env).fetch("BUNDLE_GEMFILE") }
+    assert_equal [gemfile], gemfiles
+  end
+
+  def test_rubocop_loads_an_extension_only_available_in_the_project_bundle
+    locked = ProjectExtension.new(@directory).install
+    assert_predicate locked, :success?, locked.stderr
+    toolchain = RubyQuality::Toolchain.new(directory: @directory)
+    output = toolchain.run("rubocop", "--cache", "false", "--format", "json", "--stdin", "example.rb",
+                           stdin: "forbidden\n", accept: [0, 1])
+    assert_includes cop_names(output), "QualityExtension/ForbiddenSend"
+  end
+
+  private
+
+  def write_file(relative, content)
+    path = File.join(@directory, relative)
+    File.write(path, content)
+    path
+  end
+
+  def assert_project_environment(environment, gemfile)
+    assert_equal gemfile, environment.fetch("BUNDLE_GEMFILE")
+    %w[RUBYOPT RUBYLIB GEM_HOME GEM_PATH].each { |name| assert_nil environment.fetch(name) }
+    ENV.keys.grep(/\ABUNDLE_/).each do |name|
+      assert_nil environment[name] unless name == "BUNDLE_GEMFILE"
+    end
+  end
+
+  def assert_pinned_bundle(options)
+    assert_equal RubyQuality::Toolchain::GEMFILE, options.fetch(:env).fetch("BUNDLE_GEMFILE")
+  end
+
+  def cop_names(output)
+    offenses = JSON.parse(output).fetch("files").flat_map { |file| file.fetch("offenses") }
+    offenses.map { |offense| offense.fetch("cop_name") }
   end
 end

@@ -12,9 +12,10 @@ Gem::Specification.new do |spec|
   spec.license = "MIT"
   spec.required_ruby_version = Gem::Requirement.new(">= 3.2", "< 5")
   spec.metadata["source_code_uri"] = spec.homepage
+  spec.metadata["changelog_uri"] = "#{spec.homepage}/blob/main/CHANGELOG.md"
   spec.metadata["allowed_push_host"] = "https://rubygems.org"
 
-  spec.files = %w[README.md LICENSE.txt SKILL.md Gemfile Gemfile.lock mise.toml jez.gemspec
+  spec.files = %w[README.md CHANGELOG.md LICENSE.txt SKILL.md Gemfile Gemfile.lock mise.toml jez.gemspec
                   bin/install scripts/install.rb scripts/check.rb
                   .rubocop.yml .reek.yml lib/jez.rb lib/ruby_quality.rb] +
                Dir["exe/*", "references/*.md", "hooks/*", "lib/{jez,ruby_quality}/**/*.rb"]

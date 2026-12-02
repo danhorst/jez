@@ -3,7 +3,9 @@ module RubyQuality
   class Error < StandardError; end
 
   # An argument or environment problem the caller must correct.
-  class UsageError < Error; end
+  class UsageError < Error
+    def self.with_banner(error, banner) = new("#{error.message}\n#{banner}")
+  end
 
   # An external tool or git failed in a way no gate can judge.
   class ToolError < Error; end

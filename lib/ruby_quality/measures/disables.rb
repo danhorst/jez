@@ -1,5 +1,4 @@
 require "ripper"
-require "set"
 
 module RubyQuality
   module Measures
@@ -7,6 +6,43 @@ module RubyQuality
     # Strings are ignored; existing exemptions may remain but may not broaden.
     class Disables
       DIRECTIVE = /\A#\s*rubocop:(disable|todo|enable)\s+(.+)/
+
+      # Counts directives and tracks their per-line coverage in source order.
+      class Coverage
+        attr_reader :totals
+
+        def initialize
+          @totals = Hash.new(0)
+          @active = Set.new
+        end
+
+        def count(line, directive)
+          covered = @active.dup
+          case directive&.action
+          when "enable" then enable(directive.cops)
+          when "disable", "todo" then covered.merge(disable(line, directive))
+          end
+          covered.each { |cop| @totals[[cop, "lines"]] += 1 }
+        end
+
+        private
+
+        def enable(cops)
+          cops.include?("all") ? @active.clear : @active.subtract(cops)
+        end
+
+        def disable(line, directive)
+          cops = directive.cops
+          cops.each { |cop| @totals[[cop, "directives"]] += 1 }
+          @active.merge(cops) if directive.standalone?(line)
+          cops
+        end
+      end
+
+      # A comment's action, named cops, and location on its source line.
+      Directive = Data.define(:action, :cops, :column) do
+        def standalone?(line) = line[0...column].strip.empty?
+      end
 
       def baselined? = true
 
@@ -22,29 +58,25 @@ module RubyQuality
       private
 
       def counts(content)
-        totals = Hash.new(0)
-        active = Set.new
-        comments = Ripper.lex(content).select { |token| token[1] == :on_comment }
-                         .to_h { |position, _type, text, _state| [position.first, [position.last, text]] }
-        content.lines.each_with_index do |line, index|
-          covered = active.dup
-          if (comment = comments[index + 1]) && (match = DIRECTIVE.match(comment.last))
-            cops = match[2].split(/\s+--/, 2).first.split(/[\s,]+/)
-            standalone = line[0...comment.first].strip.empty?
-            apply(match[1], cops, active, covered, totals, standalone:)
-          end
-          covered.each { |cop| totals[[cop, "lines"]] += 1 }
+        by_line = directives(content)
+        coverage = Coverage.new
+        content.each_line.with_index(1) do |line, number|
+          coverage.count(line, by_line[number])
         end
-        totals
+        coverage.totals
       end
 
-      def apply(action, cops, active, covered, totals, standalone:)
-        if action == "enable"
-          cops.include?("all") ? active.clear : active.subtract(cops)
-        else
-          cops.each { |cop| totals[[cop, "directives"]] += 1 }
-          covered.merge(cops)
-          active.merge(cops) if standalone
+      def directives(content)
+        Ripper.lex(content).filter_map do |(line, column), type, text, _state|
+          directive = parse_directive(text, column) if type == :on_comment
+          [line, directive] if directive
+        end.to_h
+      end
+
+      def parse_directive(text, column)
+        if (match = DIRECTIVE.match(text))
+          cops = match[2].split(/\s+--/, 2).first.split(/[\s,]+/)
+          Directive.new(action: match[1], cops:, column:)
         end
       end
     end

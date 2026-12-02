@@ -78,11 +78,12 @@ module EvalSupport
   end
 
   # Runs the trial through every check, or only the named ones.
-  def run_trial(fixture, *phases, condition: JezEval::Conditions::WithoutSkill.new, only: nil, follow_up: false)
+  def run_trial(fixture, *phases, condition: JezEval::Conditions::WithoutSkill.new, only: nil,
+                runner_method: :run_initial)
     trial = JezEval::Trial.new(fixture:, condition:, attempt: 1)
     scorecard = JezEval::Scorecard.for(trial, suite: JezEval::Suite.new)
     JezEval::Runner.new(agent: ScriptedAgent.new(*phases), results: @results)
-                   .run(trial, scorecard: only ? scorecard.only(*Array(only)) : scorecard, follow_up:)
+                   .public_send(runner_method, trial, scorecard: only ? scorecard.only(*Array(only)) : scorecard)
   end
 
   def in_turn(*works) = ->(workspace) { works.each { |work| work.call(workspace) } }

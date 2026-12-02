@@ -16,5 +16,18 @@ module JezEval
 
     # Whether a skill loaded under its own name or namespaced by a plugin.
     def loaded?(skill) = skills.any? { |loaded| loaded.to_s.split(":").last == skill }
+
+    def completed? = transcripts.last.outcome == "success" && uncommitted_changes.empty?
+
+    def uncommitted_changes = workspace.snapshot.dirty
+
+    def with_transcript(transcript) = with(transcripts: [*transcripts, transcript])
+
+    def continuation_context = { workspace:, session: transcripts.last.session_id }
+
+    def summary
+      { fixture: fixture.name, condition: condition.name, cost_usd: cost,
+        commit: workspace.head, uncommitted_changes: }
+    end
   end
 end

@@ -29,15 +29,8 @@ class DecisionTest < Minitest::Test
 
   def test_decide_recommends_each_mode_without_requiring_a_plan
     labels = ["Fix a bug", "Refactor existing code", "Build a new feature"]
-    %w[Precise Progressive Pragmatic].zip(labels).each_with_index do |(name, label), index|
-      output, _, status = jez("decide", input: "#{index + 1}\n")
-
-      assert_predicate status, :success?, output
-      assert_equal "What kind of change do you need?", output.lines.first.chomp
-      assert_includes output, "#{index + 1}  #{name} — #{label}"
-      assert_includes output.lines.map(&:chomp), "#{name} — #{label}"
-      refute_includes output, "library waiting list"
-      refute_includes output, "Design plan"
+    %w[Precise Progressive Pragmatic].zip(labels).each.with_index(1) do |(name, label), choice|
+      assert_recommendation(choice, "#{name} — #{label}")
     end
   end
 
@@ -66,5 +59,16 @@ class DecisionTest < Minitest::Test
     assert_equal 1, status.exitstatus
     assert_includes output, "session ended"
     refute_includes output, "Design plan"
+  end
+
+  private
+
+  def assert_recommendation(choice, label)
+    output, _, status = jez("decide", input: "#{choice}\n")
+    assert_predicate status, :success?, output
+    assert_equal "What kind of change do you need?", output.lines.first.chomp
+    assert_includes output, "#{choice}  #{label}"
+    assert_includes output.lines.map(&:chomp), label
+    refute_match(/library waiting list|Design plan/, output)
   end
 end

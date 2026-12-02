@@ -10,9 +10,7 @@ module RubyQuality
     end
 
     def run(argv)
-      result = check(Options.parse(argv))
-      @stdout.print Report.new(result)
-      result.passed? ? 0 : 1
+      report(check(Options.parse(argv)))
     rescue Error => error
       hint = error.is_a?(ToolError) ? " (check optional analyzer setup)" : ""
       @stderr.puts "jez check: #{error.message}#{hint}"
@@ -20,6 +18,11 @@ module RubyQuality
     end
 
     private
+
+    def report(result)
+      @stdout.print Report.new(result)
+      result.passed? ? 0 : 1
+    end
 
     def check(options)
       repository = Repository.discover(directory: @directory, shell: @shell)

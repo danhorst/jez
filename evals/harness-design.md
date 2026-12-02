@@ -15,26 +15,15 @@ The shipping insurance walkthrough is exercised by scripted agents: an initial r
 The caller files remain unchanged in the reference extension.
 This demonstrates harness behavior, not superiority of the reference design or effectiveness of Jez with real agents.
 
-## Diagnostic dispositions
+## Diagnostic decisions
 
-The ratchet review identified orchestration complexity in `Runner#run`, `FollowUp#run`, score serialization, and gate-scope grouping.
-These methods describe sequential stages and their artifacts.
-Keep that flow together for now; a third stage or a second continuation policy would justify extracting a stage model.
-No metric suppression was added.
+`Runner#run_initial` records the initial score and gives scripted tests a way to exercise the first stage alone.
+`Runner#run` uses that same entry point and calls `FollowUp` when the initial result qualifies.
+`FollowUp` owns the second prompt, checks, and evidence files.
+A third stage or a second continuation policy would justify revisiting these responsibilities.
 
-The suppression scanner's statement count and control parameters reflect state transitions across directives and covered lines.
-Its behavioral tests currently cover the supported cases.
-Revisit a dedicated directive/state representation when extending syntax support; reducing its score alone does not justify spreading that state across objects.
+The quality gate uses an isolated snapshot of the committed tree and the original workspace's base.
+This lets analysis measure the submitted code even when the agent has uncommitted edits.
 
-Integration tests have high method/Flog scores because they set up repositories and assert complete observable outcomes.
-Keep setup and expectations readable together.
-Extract shared setup when another scenario needs the same arrangement, rather than splitting assertions to satisfy a threshold.
-Test fakes' control parameters express the external roles they simulate.
-
-Read-only access to run/workspace data attracts FeatureEnvy findings in adapters; ownership remains with the workspace while checks consume snapshots.
-Revisit if checks begin mutating repository state.
-The optional follow-up flag supports testing the first stage in isolation; a second execution option would justify a named execution policy.
-
-Formatting and missing-documentation findings were corrected.
-The explicit `set` require in the suppression scanner remains for the supported Ruby 3.2+ range even though Ruby 4 reports it as redundant.
-Review future diagnostics against these reasons, not as blanket exemptions.
+The fixture repositories and references are benchmark inputs.
+See the [development instructions](../README.md#development-and-release) for the strict check that covers Jez's implementation and tests.

@@ -30,6 +30,8 @@ module JezEval
 
     def base = @base ||= git("rev-list", "--max-parents=0", "HEAD").strip
 
+    def head = git("rev-parse", "HEAD").strip
+
     # Commits since the base, oldest first.
     def commits = git("rev-list", "--reverse", "#{base}..HEAD").lines(chomp: true)
 
@@ -48,10 +50,8 @@ module JezEval
 
     # Files added since the base, as of a revision, whose paths and contents match the given patterns.
     def added(matching: //, containing: //, at: "HEAD")
-      changed(filter: "A", to: at).grep(matching).select { |path| show(at, path).match?(containing) }
+      changed(filter: "A", to: at).grep(matching).select { |path| git("show", "#{at}:#{path}").match?(containing) }
     end
-
-    def show(revision, path) = git("show", "#{revision}:#{path}")
 
     # Keeps a path out of the agent's commits without touching the fixture's own .gitignore.
     def exclude(pattern)
@@ -69,14 +69,14 @@ module JezEval
       end
     end
 
-    # An isolated committed tree with history, so quality checks can compare its base.
-    def at_commit(revision)
-      commit = git("rev-parse", revision).strip
+    # The isolated HEAD is measured against the original workspace's base.
+    def at_head
+      commit = head
       Dir.mktmpdir("jez-eval-commit") do |directory|
         run("git", "clone", "--quiet", "--no-hardlinks", root, directory)
         snapshot = Workspace.new(root: directory, shell: @shell)
         snapshot.git("checkout", "--quiet", "--detach", commit)
-        yield snapshot
+        yield snapshot, base
       end
     end
 

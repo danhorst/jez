@@ -2,15 +2,20 @@
 
 ## Install the skill
 
-Run `jez install` after installing the gem, or `ruby exe/jez install` from a checkout. Jez discovers Claude Code, Codex, and Antigravity from their executables and user configuration directories. Pass one or more agent flags to select targets explicitly. Add `--dry-run` to preview the install.
+Run `jez install` after installing the gem, or `ruby exe/jez install` from a checkout.
+Jez discovers Claude Code, Codex, and Antigravity from their executables and user configuration directories.
+Pass one or more agent flags to select targets explicitly.
+Add `--dry-run` to preview the install.
 
-| Flag | Default skill destination |
-| --- | --- |
-| `--claude` | `~/.claude/skills/jez` |
-| `--codex` | `~/.agents/skills/jez` |
+| Flag            | Default skill destination     |
+| --------------- | ----------------------------- |
+| `--claude`      | `~/.claude/skills/jez`        |
+| `--codex`       | `~/.agents/skills/jez`        |
 | `--antigravity` | `~/.gemini/config/skills/jez` |
 
-When Vercel's `skills` executable is on `PATH`, Jez uses it to install the bundled skill for the selected agents and lets Vercel choose the installation layout. Otherwise Jez links the directory printed by `jez path` directly into the destinations above. Keep that directory available while using a linked install.
+When Vercel's `skills` executable is on `PATH`, Jez uses it to install the bundled skill for the selected agents and lets Vercel choose the installation layout.
+Otherwise Jez links the directory printed by `jez path` directly into the destinations above.
+Keep that directory available while using a linked install.
 
 ## Enable the optional diagnostics
 

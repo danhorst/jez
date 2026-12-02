@@ -1,4 +1,3 @@
-require "fileutils"
 require "json"
 
 module JezEval
@@ -17,8 +16,28 @@ module JezEval
     def cohort = [run.fixture.name, run.condition.name]
 
     def to_s
-      required = verdicts.select { |verdict| verdict.category == "correctness" }
-      "#{File.basename(directory)}  #{required.count(&:passed)}/#{required.size} correctness checks passed"
+      "#{File.basename(directory)}  #{correctness.count(&:passed)}/#{correctness.size} correctness checks passed"
+    end
+
+    def ready_for_follow_up? = run.fixture.follow_up? && correctness.all?(&:passed) && run.completed?
+
+    def record
+      File.write(File.join(directory, "score.json"), JSON.pretty_generate(score))
+    end
+
+    private
+
+    def score
+      run.summary.merge(follow_up: follow_up_status, outcomes: run.transcripts.map(&:outcome),
+                        verdicts: verdicts.map(&:to_h))
+    end
+
+    def correctness = verdicts.select { |verdict| verdict.category == "correctness" }
+
+    def follow_up_status
+      return "not configured" unless run.fixture.follow_up?
+
+      File.exist?(File.join(directory, "change-evidence.json")) ? "evaluated" : "not run"
     end
   end
 
@@ -33,29 +52,22 @@ module JezEval
       @shell = shell
     end
 
-    def run(trial, scorecard: Scorecard.for(trial, suite: @suite), follow_up: true)
+    def run(trial, scorecard: Scorecard.for(trial, suite: @suite))
+      initial = run_initial(trial, scorecard:)
+      return initial unless initial.ready_for_follow_up?
+
+      FollowUp.new(initial, agent: @agent, suite: @suite).run.tap(&:record)
+    end
+
+    def run_initial(trial, scorecard: Scorecard.for(trial, suite: @suite))
       directory = File.join(@results, trial.label)
       workspace = Workspace.create(trial.fixture, root: File.join(directory, "workspace"), shell: @shell)
       trial.condition.prepare(workspace)
       run = attempt(trial, workspace, directory)
-      verdicts = scorecard.judge(run)
-      record(directory, run, verdicts)
-      if follow_up && trial.fixture.follow_up? && ready_for_follow_up?(run, verdicts)
-        FileUtils.cp(File.join(directory, "score.json"), File.join(directory, "initial-score.json"))
-        initial_results = verdicts.map { |verdict| verdict.with(check: "initial #{verdict.check}") }
-        run, verdicts = FollowUp.new(agent: @agent, suite: @suite).run(run, directory:)
-        verdicts = initial_results + verdicts
-        record(directory, run, verdicts)
-      end
-      Outcome.new(run:, verdicts:, directory:)
+      Outcome.new(run:, verdicts: scorecard.judge(run), directory:).tap(&:record)
     end
 
     private
-
-    def ready_for_follow_up?(run, verdicts)
-      verdicts.select { |verdict| verdict.category == "correctness" }.all?(&:passed) &&
-        run.transcripts.last.outcome == "success" && run.workspace.snapshot.dirty.empty?
-    end
 
     def attempt(trial, workspace, directory)
       first = @agent.converse(trial.prompt, workspace:, transcript: phase(directory, 1))
@@ -69,20 +81,5 @@ module JezEval
     end
 
     def phase(directory, number) = File.join(directory, "phase-#{number}.jsonl")
-
-    def follow_up_status(directory, fixture)
-      return "not configured" unless fixture.follow_up?
-
-      File.exist?(File.join(directory, "change-evidence.json")) ? "evaluated" : "not run"
-    end
-
-    def record(directory, run, verdicts)
-      score = { fixture: run.fixture.name, condition: run.condition.name, cost_usd: run.cost,
-                commit: run.workspace.git("rev-parse", "HEAD").strip,
-                uncommitted_changes: run.workspace.snapshot.dirty,
-                follow_up: follow_up_status(directory, run.fixture),
-                outcomes: run.transcripts.map(&:outcome), verdicts: verdicts.map(&:to_h) }
-      File.write(File.join(directory, "score.json"), JSON.pretty_generate(score))
-    end
   end
 end

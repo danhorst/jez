@@ -1,44 +1,86 @@
 # Jez
 
-Jez helps you choose the scope of a Ruby change and decide how to verify it.
-Use the interactive decision aid when planning a change, or load the design workflow as an agent skill.
-Run `jez` or `jez --help` to see the available commands.
+Jez is a skill that helps coding agents produce adequate Ruby code.
+It helps guide design decisions based on the kind of change you need to make.
+There is an accompanying CLI.
 
-## Choose a design mode
+## Try it
 
-From a checkout, run `ruby exe/jez decide`. To install the gem from a checkout:
+```
+gem install jez
+jez decide
+```
+
+> [!NOTE]
+> From a Git checkout, you can also run `ruby exe/jez decide` with Ruby 3.2 or later (3.x or 4.x).
+
+Jez frames work in three ways:
+
+- **Precise** — Focus on changing a specific function without disturbing the surrounding code.
+- **Progressive** — Realign or refactor a small area of the codebase by bringing it up to standards while keeping the changes within that boundary.
+- **Pragmatic** — Apply appropriate design principles to greenfield work.
+
+The guide uses the example of a waiting list for a book at a library to illustrate these three kinds of work.
+
+- **Precise** — Correct the position returned by the existing reservation method and cover the second reader's case with a test.
+- **Progressive** — Move the sorting rule shared by two operations (adding a reservation and expiring one) into one place and check that readers keep their order.
+- **Pragmatic** — Design the waiting list itself, starting with two readers reserving the same book and getting positions 1 and 2.
+
+## Install
+
+Build and install the gem from the checkout to use `jez` in other projects.
 
 ```sh
 bundle install
 bundle exec rake build
 gem install --local pkg/jez-0.1.0.gem
-jez decide
 ```
 
-The guide opens with “What kind of change do you need?” Choose **Precise** to fix behavior within an existing interface, **Progressive** to refactor existing code, or **Pragmatic** to build a new feature.
+Run `jez --help` for the command list.
 
-Enter `?` to see how each choice would apply to a library waiting list. After choosing a mode, press Enter to finish, `c` to compare the examples, or `p` to sketch a plan you can paste into an issue or prompt.
+### Use with a coding agent
 
-Run `jez skill` to read the full skill or `jez path` to locate its files. Jez requires Ruby 3.2 or newer in the 3.x or 4.x series.
+Run `jez install` to install the bundled skill for any supported agents Jez finds on your machine.
+To choose agents yourself, pass one or more of `--claude`, `--codex`, and `--antigravity`.
+For example, preview a Codex install with `jez install --codex --dry-run`.
+The same options work with `ruby exe/jez install` from a checkout.
 
-## Agent setup and diagnostics
+You can read the instructions with `jez skill` and find the installed gem's skill files with `jez path`.
 
-Install the bundled skill for the agents Jez detects on this machine:
+## Check a change
+
+Once you've [set up the optional analyzers](references/setup.md#enable-the-optional-diagnostics), run `jez check` in the project you're changing.
+By default, it looks for regressions in Ruby files that have changed since `HEAD`.
+If you've agreed to bring a whole directory up to the project's quality thresholds, give it that scope explicitly.
 
 ```sh
-jez install
+jez check --strict lib/shipping
 ```
 
-Jez supports Claude Code, Codex, and Antigravity. Combine `--claude`, `--codex`, and `--antigravity` to select agents explicitly, or add `--dry-run` to preview the install. From a checkout, use `ruby exe/jez install` with the same options.
+I use a finding to decide what deserves a closer look.
+Whether it's worth extracting a method depends on what the next person will have to understand to change it.
+See [Ruby diagnostics](references/diagnostics.md) for baselines, path selection, and exit codes.
 
-## Check a Ruby change
+## Development
 
-After [setting up the optional analyzer toolchain](references/setup.md#enable-the-optional-diagnostics), run `jez check` from your project to see quality regressions in changed Ruby files. Use `jez check --strict lib/shipping` to check a specific boundary against the quality thresholds. See [diagnostics](references/diagnostics.md) for baselines, explicit paths, and exit codes.
+Run `bundle install` in the checkout, then `bundle exec rake test`.
+The [evaluation harness](evals/README.md) uses the checkout's Git history and fixtures to evaluate agent changes.
 
-## Development and release
+Use `./exe/jez check` to check your diff for regressions.
+Use `bundle exec rake check` to apply strict thresholds to Jez's own code and tests.
+The latter skips the legacy code in the benchmark fixtures under `evals/fixtures`.
 
-Run `bundle install` and `bundle exec rake test` in the checkout. The [evaluation harness](evals/README.md) uses the checkout's Git history and fixtures.
+For Markdown, install `md-tools` 1.2.1 or later with `brew install danhorst/tap/md-tools`.
+Run `bundle exec rake lint:markdown` to check for one sentence per source line and aligned tables.
+To reformat specific files, run `./bin/md-lint --fix PATH...` and review the diff.
 
-Set the version in `lib/jez/version.rb`, refresh the lockfile with `bundle lock`, and run `bundle exec rake build`. Inspect the package in `pkg/` and install it locally to try the executable. From a clean, committed release checkout, `bundle exec rake release` tags the version, pushes Git changes, and publishes to RubyGems using the maintainer's credentials.
+## Release
 
-Distributed under the [MIT License](LICENSE.txt).
+1. Set the version in `lib/jez/version.rb`, run `bundle lock`, and add a matching entry to the [changelog](CHANGELOG.md).
+2. Run `bundle exec rake release:check` to validate the changelog, lint Markdown, check Ruby, run the tests, and build the gem.
+3. Inspect the gem in `pkg/` and install it locally to try the executable.
+4. From a clean, committed checkout, run `bundle exec rake release` to run the checks, tag the version, push the commit and tag, and publish to RubyGems.
+
+## License
+
+[MIT](LICENSE.txt)

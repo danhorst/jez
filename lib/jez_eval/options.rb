@@ -26,7 +26,7 @@ module JezEval
       chosen = conditions(settings)
       new(**settings, conditions: chosen)
     rescue OptionParser::ParseError, UsageError => error
-      raise UsageError, "#{error.message}\n#{BANNER}"
+      raise UsageError.with_banner(error, BANNER)
     end
 
     def self.defaults

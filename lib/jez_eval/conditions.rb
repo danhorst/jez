@@ -60,6 +60,13 @@ module JezEval
       private
 
       def install(skill)
+        unpack(skill)
+        # Evaluation tasks, hidden tests, and references must not ship inside the agent's skill.
+        FileUtils.rm_rf([File.join(skill, "evals"), File.join(skill, "tests")])
+        run("mise", "exec", "--", "bundle", "install", "--quiet", chdir: skill)
+      end
+
+      def unpack(skill)
         FileUtils.mkdir_p(skill)
         archive = File.join(skill, "skill.tar")
         top, prefix = run("git", "rev-parse", "--show-toplevel", "--show-prefix", chdir: @source).lines(chomp: true)
@@ -67,9 +74,6 @@ module JezEval
         run("git", "archive", "--output", archive, "#{@revision}:#{prefix}", chdir: top)
         run("tar", "-xf", archive, "-C", skill, chdir: skill)
         File.delete(archive)
-        # Evaluation tasks, hidden tests, and references must not ship inside the agent's skill.
-        FileUtils.rm_rf([File.join(skill, "evals"), File.join(skill, "tests")])
-        run("mise", "exec", "--", "bundle", "install", "--quiet", chdir: skill)
       end
 
       def settings(skill)

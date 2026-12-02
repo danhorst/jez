@@ -4,6 +4,7 @@ module RubyQuality
   class Toolchain
     GEMFILE = File.expand_path("../../Gemfile", __dir__)
     INHERITED_BUNDLER = %w[RUBYOPT RUBYLIB BUNDLER_SETUP BUNDLER_VERSION].freeze
+    PROJECT_RUBY = { "GEM_HOME" => nil, "GEM_PATH" => nil }.freeze
 
     attr_reader :directory
 
@@ -14,10 +15,8 @@ module RubyQuality
     end
 
     def run(tool, *, stdin: "", accept: [0], directory: @directory)
-      project = tool == "rubocop" && project_gemfile
-      command = project ? ["mise", "-C", @directory, "exec", "--"] : []
-      result = @shell.run(*command, "bundle", "exec", tool, *,
-                          stdin:, env: environment(project), chdir: directory)
+      command, env = invocation(tool)
+      result = @shell.run(*command, *, stdin:, env:, chdir: directory)
       return result.stdout if accept.include?(result.exit_code)
 
       raise ToolError, "#{tool} exited #{result.exit_code}: #{result.stderr.lines.first(5).join.strip}"
@@ -25,14 +24,21 @@ module RubyQuality
 
     private
 
+    def invocation(tool)
+      if (project = tool == "rubocop" && project_gemfile)
+        [["mise", "-C", @directory, "exec", "--", "bundle", "exec", tool], environment(project).merge(PROJECT_RUBY)]
+      else
+        [["bundle", "exec", tool], environment(@gemfile)]
+      end
+    end
+
     def project_gemfile
       %w[gems.rb Gemfile].map { |name| File.join(@directory, name) }.find { |path| File.file?(path) }
     end
 
-    def environment(project)
+    def environment(gemfile)
       names = INHERITED_BUNDLER + ENV.keys.grep(/\ABUNDLE_/)
-      names += %w[GEM_HOME GEM_PATH] if project
-      names.to_h { |name| [name, nil] }.merge("BUNDLE_GEMFILE" => project || @gemfile)
+      names.to_h { |name| [name, nil] }.merge("BUNDLE_GEMFILE" => gemfile)
     end
   end
 end

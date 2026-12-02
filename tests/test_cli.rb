@@ -107,7 +107,7 @@ class CliTest < Minitest::Test
   def git(*)
     identity = { "GIT_AUTHOR_NAME" => "Test", "GIT_AUTHOR_EMAIL" => "test@example.com",
                  "GIT_COMMITTER_NAME" => "Test", "GIT_COMMITTER_EMAIL" => "test@example.com" }
-    isolation = ["-c", "core.hooksPath=/dev/null", "-c", "commit.gpgsign=false"]
+    isolation = ["-c", "core.hooksPath=/dev/null", "-c", "commit.gpgsign=false", "-c", "maintenance.auto=false"]
     system(identity, "git", *isolation, *, chdir: @directory, exception: true)
   end
 end

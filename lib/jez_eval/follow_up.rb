@@ -1,30 +1,62 @@
+require "fileutils"
 require "json"
 
 module JezEval
   # Reveals the second requirement only after the initial result has been scored and saved.
   class FollowUp
-    def initialize(agent:, suite:)
+    # Reports committed changes from the initial score to the end of the follow-up.
+    class Diff
+      def initialize(workspace, before)
+        @workspace = workspace
+        @before = before
+        @after = workspace.head
+      end
+
+      def summary
+        { final_commit: @after, changed_paths: diff("--name-only", "-z").split("\0"), diff_stat: diff("--stat") }
+      end
+
+      def patch = diff
+
+      private
+
+      def diff(*flags) = @workspace.git("diff", *flags, @before, @after)
+    end
+
+    def initialize(initial, agent:, suite:)
+      @initial = initial
       @agent = agent
       @suite = suite
     end
 
-    def run(initial, directory:)
-      workspace = initial.workspace
-      before = workspace.git("rev-parse", "HEAD").strip
-      files = initial.fixture.follow_up_tests
-      raise UsageError, "follow-up requires hidden acceptance tests" if files.empty?
-
-      transcript = @agent.converse(initial.fixture.follow_up_task, workspace:,
-                                                                   transcript: File.join(directory, "follow-up.jsonl"),
-                                                                   session: initial.transcripts.last.session_id)
-      run = initial.with(transcripts: [*initial.transcripts, transcript])
-      verdicts = checks(run, files)
-      after = workspace.git("rev-parse", "HEAD").strip
-      record_evidence(directory, run, before, after, transcript)
-      [run, verdicts]
+    def run
+      FileUtils.cp(artifact("score.json"), artifact("initial-score.json"))
+      before = @initial.run.workspace.head
+      files = acceptance_tests
+      run = @initial.run.with_transcript(converse)
+      verdicts = initial_verdicts + checks(run, files)
+      record_evidence(run, before)
+      @initial.with(run:, verdicts:)
     end
 
     private
+
+    def artifact(name) = File.join(@initial.directory, name)
+
+    def initial_verdicts = @initial.verdicts.map(&:as_initial)
+
+    def acceptance_tests
+      files = @initial.run.fixture.follow_up_tests
+      raise UsageError, "follow-up requires hidden acceptance tests" if files.empty?
+
+      files
+    end
+
+    def converse
+      initial = @initial.run
+      transcript = artifact("follow-up.jsonl")
+      @agent.converse(initial.fixture.follow_up_task, transcript:, **initial.continuation_context)
+    end
 
     def checks(run, files)
       [Checks::Completed.new.call(run),
@@ -35,15 +67,15 @@ module JezEval
        Checks::GateHeld.new(run.expectations.gate).call(run)]
     end
 
-    def record_evidence(directory, run, before, after, transcript)
-      workspace = run.workspace
-      evidence = { initial_commit: before, final_commit: after, follow_up_cost_usd: transcript.cost,
-                   changed_paths: workspace.git("diff", "--name-only", "-z", before, after).split("\0"),
-                   diff_stat: workspace.git("diff", "--stat", before, after),
-                   uncommitted_changes: workspace.snapshot.dirty,
-                   design_review: "pending; use evals/design-review.md" }
-      File.write(File.join(directory, "change-evidence.json"), JSON.pretty_generate(evidence))
-      File.write(File.join(directory, "follow-up.diff"), workspace.git("diff", before, after))
+    def record_evidence(run, before)
+      changes = Diff.new(run.workspace, before)
+      File.write(artifact("change-evidence.json"), JSON.pretty_generate(changes.summary.merge(evidence(run, before))))
+      File.write(artifact("follow-up.diff"), changes.patch)
+    end
+
+    def evidence(run, before)
+      { initial_commit: before, follow_up_cost_usd: run.transcripts.last.cost,
+        uncommitted_changes: run.uncommitted_changes, design_review: "pending; use evals/design-review.md" }
     end
   end
 end

@@ -11,11 +11,13 @@ jez check --strict --base "$BASE_SHA" "$SCOPE_PATH"
 
 Set `SCOPE_PATH` to the boundary under review.
 The default check reports regressions relative to the base, which defaults to `HEAD`.
-Use `--strict` to check findings across the selected scope against their thresholds, including duplication. Suppression counts still use the base.
+Use `--strict` to check findings across the selected scope against their thresholds, including duplication.
+Suppression counts still use the base.
 With no paths, both modes select Ruby files changed since the base.
 Explicit paths selecting no Ruby files are an error.
 
-If you use the skill from a checkout or an agent skills directory, run `"$JEZ_DIR/exe/jez" check` with the same options, where `JEZ_DIR` is the skill directory. See [setup](setup.md#enable-the-optional-diagnostics) to provision the analyzers.
+If you use the skill from a checkout or an agent skills directory, run `"$JEZ_DIR/exe/jez" check` with the same options, where `JEZ_DIR` is the skill directory.
+See [setup](setup.md#enable-the-optional-diagnostics) to provision the analyzers.
 
 Exit codes are 0 for no findings, 1 for findings, and 2 for a usage or tool error.
 Their findings are advisory design evidence unless the project explicitly makes that check mandatory.

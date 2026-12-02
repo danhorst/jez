@@ -12,9 +12,9 @@ module JezEval
 
     # Each check's name with how many runs it passed.
     def tallies
-      verdicts.keys.to_h { |check|
+      verdicts.keys.to_h do |check|
         [check, "#{passes(check)}/#{@outcomes.size} [#{verdicts.fetch(check).first.category}]"]
-      }
+      end
     end
 
     private

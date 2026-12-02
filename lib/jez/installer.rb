@@ -4,7 +4,62 @@ require "optparse"
 module Jez
   # Installs the bundled skill into the user locations for the selected agents.
   class Installer
+    # Agent discovery, installation directory, and identifier for Vercel skills.
     Target = Data.define(:label, :vercel_id, :commands, :config_dirs, :skills_dir)
+
+    # Links the skill directly when the Vercel CLI is unavailable.
+    class SymlinkInstallation
+      def initialize(destinations)
+        @destinations = destinations
+      end
+
+      def paths = @destinations.values
+
+      def preview
+        @destinations.each { |name, path| puts "Would install Jez for #{name} at #{path}." }
+        0
+      end
+
+      def install
+        @destinations.each do |name, path|
+          FileUtils.mkdir_p(File.dirname(path))
+          File.symlink(ROOT, path)
+          puts "Installed Jez for #{name} at #{path}."
+        end
+        0
+      end
+    end
+
+    # Invokes the Vercel CLI and accounts for its shared store for other agents.
+    class VercelInstallation
+      def initialize(executable, destinations, shared_path)
+        @executable = executable
+        @destinations = destinations
+        @shared_path = shared_path
+      end
+
+      def paths = @destinations.values + [@shared_path]
+
+      def preview
+        puts "Would install Jez with Vercel skills for #{names.join(", ")}."
+        0
+      end
+
+      def install
+        puts "Installing Jez with Vercel skills for #{names.join(", ")}."
+        $stdout.flush
+        return 0 if system(@executable, "add", ROOT, "--global", "--skill", "jez", "--agent", *agents, "--yes")
+
+        warn "jez install: Vercel skills installation failed."
+        1
+      end
+
+      private
+
+      def names = @destinations.keys
+
+      def agents = names.map { |name| TARGETS.fetch(name).vercel_id }
+    end
 
     TARGETS = {
       claude: Target.new("Claude Code", "claude-code", %w[claude], %w[.claude], ".claude/skills"),
@@ -13,87 +68,91 @@ module Jez
                               %w[.gemini/antigravity-cli .gemini/antigravity], ".gemini/config/skills")
     }.freeze
 
+    BANNER = <<~HELP.chomp.freeze
+      Usage: jez install [--claude] [--codex] [--antigravity] [--dry-run]
+      Without agent flags, install for detected agents.
+    HELP
+
+    # Installation cannot proceed with the selected agents or destination.
+    class InstallError < StandardError; end
+    private_constant :InstallError
+
     def initialize
       @home = Dir.home
       @required_files = ["SKILL.md", *Dir.glob("references/**/*.md", base: ROOT)]
     end
 
     def run(argv)
-      options = parse(argv)
-      names = TARGETS.keys & options.keys
-      names = detected_targets if names.empty?
-      return fail_with("No supported agent detected. Pass --claude, --codex, or --antigravity.") if names.empty?
-
-      install(names, dry_run: options[:"dry-run"])
+      install_selected(parse(argv))
     rescue OptionParser::ParseError => error
       fail_with(error.message, status: 2)
-    rescue SystemCallError => error
+    rescue SystemCallError, InstallError => error
       fail_with(error.message)
     end
 
     private
 
+    def install_selected(options)
+      installation = prepare_installation(selected_targets(options.keys))
+      return 0 unless installation
+
+      options[:"dry-run"] ? installation.preview : installation.install
+    end
+
     def parse(argv)
       flags = {}
-      banner = "Usage: jez install [--claude] [--codex] [--antigravity] [--dry-run]\n" \
-               "Without agent flags, install for detected agents."
-      parser = OptionParser.new(banner) do |options|
-        TARGETS.each { |name, target| options.on("--#{name}", "Install for #{target.label}") }
-        options.on("--dry-run", "Preview without installing")
-      end
-      parser.parse!(argv, into: flags)
+      option_parser.parse!(argv, into: flags)
       raise OptionParser::InvalidArgument, argv.join(" ") unless argv.empty?
 
       flags
     end
 
-    def install(names, dry_run:)
-      installed, pending = names.partition { |name| installed?(destination(name)) }
-      installed.each { |name| puts "Jez is already installed for #{name} at #{destination(name)}." }
-      return 0 if pending.empty?
+    def option_parser
+      descriptions = TARGETS.map { |name, target| ["--#{name}", "Install for #{target.label}"] }
+      descriptions << ["--dry-run", "Preview without installing"]
+      OptionParser.new(BANNER) do |parser|
+        descriptions.each { |flag, description| parser.on(flag, description) }
+      end
+    end
 
+    def selected_targets(explicit_flags)
+      names = TARGETS.keys & explicit_flags
+      names = detected_targets if names.empty?
+      return names unless names.empty?
+
+      raise InstallError, "No supported agent detected. Pass --claude, --codex, or --antigravity."
+    end
+
+    def prepare_installation(names)
+      pending = pending_destinations(names)
+      return if pending.empty?
+
+      installation = installation_for(pending)
+      conflict = installation.paths.find { |path| conflicting_path?(path) }
+      raise InstallError, "Refusing to overwrite existing data at #{conflict}." if conflict
+
+      installation
+    end
+
+    def pending_destinations(names)
+      destinations = names.to_h { |name| [name, destination(name)] }
+      destinations.reject do |name, path|
+        next false unless installed?(path)
+
+        puts "Jez is already installed for #{name} at #{path}."
+        true
+      end
+    end
+
+    def installation_for(pending)
       skills_cli = executable("skills")
-      conflict = conflicting_path(pending, skills_cli:)
-      return fail_with("Refusing to overwrite existing data at #{conflict}.") if conflict
+      return VercelInstallation.new(skills_cli, pending, destination(:codex)) if skills_cli
 
-      return preview(pending, skills_cli:) if dry_run
-
-      skills_cli ? install_with_vercel(skills_cli, pending) : install_directly(pending)
+      SymlinkInstallation.new(pending)
     end
 
-    def install_directly(names)
-      names.each do |name|
-        path = destination(name)
-        FileUtils.mkdir_p(File.dirname(path))
-        File.symlink(ROOT, path)
-        puts "Installed Jez for #{name} at #{path}."
-      end
-      0
-    end
-
-    def conflicting_path(names, skills_cli:)
-      paths = names.map { |name| destination(name) }
-      # Vercel may use this directory as its shared store for other agents.
-      paths << destination(:codex) if skills_cli
-      paths.find { |path| (File.exist?(path) || File.symlink?(path)) && !installed?(path) }
-    end
-
-    def preview(names, skills_cli:)
-      if skills_cli
-        puts "Would install Jez with Vercel skills for #{names.join(", ")}."
-      else
-        names.each { |name| puts "Would install Jez for #{name} at #{destination(name)}." }
-      end
-      0
-    end
-
-    def install_with_vercel(skills_cli, names)
-      agents = names.map { |name| TARGETS.fetch(name).vercel_id }
-      puts "Installing Jez with Vercel skills for #{names.join(", ")}."
-      $stdout.flush
-      return 0 if system(skills_cli, "add", ROOT, "--global", "--skill", "jez", "--agent", *agents, "--yes")
-
-      fail_with("Vercel skills installation failed.")
+    def conflicting_path?(path)
+      (File.exist?(path) || File.symlink?(path)) && !installed?(path)
     end
 
     def detected_targets
@@ -111,9 +170,7 @@ module Jez
       end.first
     end
 
-    def destination(name)
-      File.join(@home, TARGETS.fetch(name).skills_dir, "jez")
-    end
+    def destination(name) = File.join(@home, TARGETS.fetch(name).skills_dir, "jez")
 
     def installed?(path)
       @required_files.all? do |relative|

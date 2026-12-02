@@ -25,7 +25,7 @@ module JezEval
       def name = "completed"
 
       def call(run)
-        return Verdict.pass(name) if run.transcripts.last.outcome == "success" && run.workspace.snapshot.dirty.empty?
+        return Verdict.pass(name) if run.completed?
 
         Verdict.failure(name, "unsuccessful phase or uncommitted work")
       end
@@ -118,6 +118,7 @@ module JezEval
     # current jez rather than the revision under test.
     class GateHeld
       JEZ = File.expand_path("../../exe/jez", __dir__)
+      RUBY_FILE = %r{(?:\.rb|\.rake|(?:\A|/)(?:Rakefile|Gemfile))\z}
 
       def initialize(policy)
         @policy = policy
@@ -126,28 +127,30 @@ module JezEval
       def name = "quality gate"
 
       def call(run)
-        run.workspace.at_commit("HEAD") { |workspace| judge(workspace, run.workspace.base) }
+        run.workspace.at_head { |workspace, base| judge(workspace, base) }
       end
 
       private
 
-      def judge(workspace, revision)
-        base = ["--base", revision]
-        findings = scopes(workspace).filter_map do |gate, paths|
-          flags = gate == "strict" ? ["--strict", *base] : base
-          result = workspace.execute(JEZ, "check", *flags, *paths)
-          "#{gate}: #{Checks.tail(result, lines: 30)}" unless result.success?
-        end
+      def judge(workspace, base)
+        findings = scopes(workspace).filter_map { |gate, paths| finding(workspace, base, gate, paths) }
         findings.empty? ? Verdict.pass(name) : Verdict.failure(name, findings.join("\n"))
       end
 
+      def finding(workspace, base, gate, paths)
+        flags = gate == "strict" ? ["--strict"] : []
+        result = workspace.execute(JEZ, "check", *flags, "--base", base, *paths)
+        "#{gate}: #{Checks.tail(result, lines: 30)}" unless result.success?
+      end
+
       def scopes(workspace)
+        groups = changes(workspace).group_by(&:first)
+        scopes = groups.transform_values { |entries| entries.flat_map(&:last).grep(RUBY_FILE).uniq }
+        scopes.reject { |_gate, paths| paths.empty? }
+      end
+
+      def changes(workspace)
         [[@policy.added, workspace.changed(filter: "A")], [@policy.modified, workspace.changed(filter: "M")]]
-          .group_by(&:first).map { |gate, groups|
-          [gate,
-           groups.flat_map(&:last).uniq.grep(%r{(?:\.rb|\.rake|(?:\A|/)(?:Rakefile|Gemfile))\z})]
-        }
-          .reject { |_gate, paths| paths.empty? }
       end
     end
 
