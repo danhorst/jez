@@ -1,7 +1,10 @@
+require "rbconfig"
+
 module RubyQuality
   # RuboCop shares the project's bundle and Ruby so its plugins can load.
   # Other analyzers, and projects without a bundle, use jez's pinned gems.
   class Toolchain
+    RUBOCOP_BATCH = File.expand_path("rubocop_batch.rb", __dir__)
     GEMFILE = File.expand_path("../../Gemfile", __dir__)
     INHERITED_BUNDLER = %w[RUBYOPT RUBYLIB BUNDLER_SETUP BUNDLER_VERSION].freeze
     PROJECT_RUBY = { "GEM_HOME" => nil, "GEM_PATH" => nil }.freeze
@@ -25,11 +28,19 @@ module RubyQuality
     private
 
     def invocation(tool)
-      if (project = tool == "rubocop" && project_gemfile)
-        [["mise", "-C", @directory, "exec", "--", "bundle", "exec", tool], environment(project).merge(PROJECT_RUBY)]
+      executable = tool == "rubocop_batch" ? ["ruby", RUBOCOP_BATCH] : [tool]
+      if (project = %w[rubocop rubocop_batch].include?(tool) && project_gemfile)
+        command = ["mise", "-C", @directory, "exec", "--", "bundle", "exec", *executable]
+        [command, environment(project).merge(PROJECT_RUBY)]
       else
-        [["bundle", "exec", tool], environment(@gemfile)]
+        [["bundle", "exec", *executable], pinned_environment]
       end
+    end
+
+    # A login shell can put the system Bundler ahead of the Ruby selected by mise.
+    def pinned_environment
+      path = [File.dirname(RbConfig.ruby), ENV.fetch("PATH", nil)].compact.join(File::PATH_SEPARATOR)
+      environment(@gemfile).merge("PATH" => path)
     end
 
     def project_gemfile

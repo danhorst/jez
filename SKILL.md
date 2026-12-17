@@ -5,87 +5,104 @@ description: Use when fixing, restructuring, or designing Ruby code. Choose the 
 
 # Choose a design that fits the Ruby change
 
-Choose the smallest design that satisfies the request.
-Correct behavior and preserved contracts are requirements.
-Structural preferences and metric thresholds are evidence to interpret.
+Keep the change focused on the request and preserve required behavior.
+Treat metrics and structural preferences as evidence.
+Accept a spec path, mode, or paths in scope.
+For installation or project defaults, see [Setup](references/setup.md).
 
-Optional arguments: a spec path, a mode (`precise`, `progressive`, `pragmatic`), or paths in scope.
-Respect a named mode; explain a mismatch once if it threatens the requested outcome.
+## Before every commit
 
-For team installation or a request to initialize Jez in a project, see [Setup and project defaults](references/setup.md).
+**Run checks first, read their results, then commit in a separate tool call.**
+Never combine a commit with edits, tests or diagnostics.
+Save the starting Git SHA before editing and reuse it through follow-ups.
 
-## Assess and choose
+**Failing tests block a commit.**
+Continue fixing failures within scope until the tests pass or a concrete blocker prevents progress.
+Run the project suite, independently derive the expected result from the contract, fix the cause and rerun the suite.
+Do not guess a new expectation or weaken an assertion.
+If required checks remain blocked, leave the changes uncommitted unless an intentionally failing checkpoint was requested.
 
-Read the request and applicable project instructions.
-When existing behavior is in question, trace it to callers, tests, and documented contracts.
-If the evidence is inconclusive during restructuring, capture the observed behavior in a characterization test at the caller boundary and preserve it.
-If the requested outcome depends on which behavior is intended, explain the observable difference and ask which result the caller should receive.
+**Jez findings start a repair pass.**
+Use the executable beside this SKILL.md even if another `jez` is on PATH.
+Run these checks separately from the project root, substituting the starting SHA and actual paths.
+These examples use a project-local Codex install.
 
-| Mode        | Use when                                                                                                        | Where to stop                                                                                                                                |
-| ----------- | --------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
-| Precise     | An existing interface or extension point can express the requested behavior cleanly.                            | The affected caller gets the right result, including any required compatibility.                                                             |
-| Progressive | Restructuring is the requested outcome, or a specific obstacle blocks the change and restructuring is in scope. | The named obstacle is removed inside the agreed boundary and the preserved contracts still hold.                                             |
-| Pragmatic   | The task leaves a new capability's interface and responsibilities open to design.                               | A working slice serves its intended caller and satisfies the agreed requirements. For a prototype, stop once it answers the stated question. |
+- `.agents/skills/jez/exe/jez check --base START_SHA` for regressions.
+- `.agents/skills/jez/exe/jez check --strict --base START_SHA PATH` for new Ruby files and strict boundaries, even if the first check found issues.
 
-Respect a requested mode and the project's scope rules.
-Otherwise apply the most specific project default, then use the table where the project leaves the choice open.
-Choose at the boundary being changed.
-A new Ruby class that fills an existing extension point can still be precise.
-A new capability with its own interface can be pragmatic inside a mature application.
+On exit 1, keep working.
+Read the findings, edit the affected code and tests, then rerun the suite and both applicable checks.
+Fix naming, layout and duplicate work directly.
+When an already complex method gets worse, extract a cohesive repeated operation such as formatting, then measure again.
+Leave unrelated code alone.
+Never silence checks or lower thresholds.
+On exit 2, diagnose and retry the tool or report what remains unmeasured.
 
-If a precise edit exposes an obstacle, identify what the caller needs and why the existing boundary gets in the way before proposing a progressive change.
-A diagnostic finding alone is insufficient reason to broaden the work.
+Jez diagnostics are advisory unless the user or project requires a clean gate.
+Do not abandon a requested commit because of advisory findings.
+After repairs, justify each retained finding with its location, tradeoff and a concrete reason to revisit it.
+Inspect the final diff and commit only as authorized, once required checks pass.
 
-## State the design argument
+## Precise changes
 
-For a precise fix, the change summary can explain why the existing boundary fits and how the fix was verified.
+**Keep new business calculations out of rendering and orchestration methods.**
+Even when a method already has every input and performs similar calculations, make it call a named method or a small object for the new rule.
+A private method is enough for one caller.
+Pass the values it needs, keep eligibility, arithmetic and rounding together, and return the result for the caller to present.
+For example, a pickup notice can call `pickup_deadline(start_date)` and format the returned date.
+Leave a straightforward correction to an existing rule in place.
 
-Before substantial work, identify the boundary, the callers or contracts to preserve, and the checks that will verify them.
-Explain why the chosen design fits the request and what any new abstraction costs.
-A short sketch of responsibilities and messages can help when several objects must change together.
+Before editing, name the caller and the method that will own the rule.
+Add a regression test through the caller and cover the rule's boundaries.
+If changing the rule would require editing presentation code, move the decision behind the call.
+Reuse existing formatting and extract only the repeated operation when needed.
+Avoid unrelated cleanup and speculative extension points.
 
-If an anticipated requirement tips the choice between two designs, name it, identify the evidence or assumption behind it, and say where the future edit would land.
-Keep implementation within the current request.
-Record the argument beside the spec when it will help someone resume the work.
+## Choose the scope
+
+Read applicable instructions.
+Honor the requested mode and scope, flagging a mismatch once if it threatens the outcome.
+Otherwise use the most specific project default or choose at the boundary being changed.
+
+- **Precise** — Deliver the behavior through the existing interface.
+  Preserve its contract and apply the precise guidance above.
+- **Progressive** — Restructure within the agreed boundary when requested or when an identified obstacle blocks the change.
+  Explain what the caller needs and why the current design gets in the way.
+  Stop when the obstacle is gone and preserved contracts hold.
+- **Pragmatic** — Design a new capability whose interface and responsibilities are open.
+  Deliver a working slice for its caller, or stop when a prototype answers its stated question.
 
 Proceed within existing authorization.
 Ask only about unresolved choices that materially affect scope or behavior.
-A mode change does not itself require renewed permission; an expansion beyond authorized work does.
+A mode change alone needs no new permission.
+A diagnostic finding alone cannot justify expanding scope.
 
-## Implement proportionately
+## Design and implement
 
-Preserve required behavior and public contracts, and test the change at a meaningful boundary.
-Work in small verifiable steps; separate structural changes from behavior changes when it improves reviewability.
-Commit only as authorized by the task or repository workflow.
+Trace uncertain behavior to callers, tests and contracts.
+When restructuring with inconclusive evidence, capture current behavior in a characterization test at the caller boundary.
+If intent matters, explain the observable difference and ask which result the caller should receive.
 
-Use names that express the responsibility from the caller's perspective.
-Check compatibility before renaming a public method.
-For a choice about seams, sequencing, object responsibilities, or abstraction, consult [Ruby design decisions](references/design-decisions.md).
+Before substantial work, identify the boundary, contracts, checks and costs of new abstractions.
+Sketch responsibilities and messages when helpful.
+If a future requirement tips the choice, state the evidence or assumption and predict where the edit would land.
+Record the argument beside the spec when useful for resuming work.
 
-## Verify the change
+Work in small verifiable steps.
+Separate structural and behavior changes when it helps review.
+Name responsibilities from the caller's perspective and check compatibility before renaming public methods.
+Consult [Ruby design decisions](references/design-decisions.md) for specific design questions.
+Reuse prior context and inspect focused diffs or relevant sections before rereading whole files.
 
-Run the project's required tests and checks.
-Cover the new behavior and any contracts the change puts at risk.
-When a check is unavailable, say which claim remains unverified.
+## Review the result
 
-For a Git project using the bundled analyzers, capture the base commit before editing.
-Use `jez check` for regressions in touched files and `jez check --strict` for a declared design boundary.
-Review significant findings against the design argument.
-Record why a remaining finding is acceptable and what would justify revisiting it.
-See [Running the diagnostics](references/diagnostics.md) for commands, dependencies, and exit codes.
+See [Diagnostics](references/diagnostics.md) for setup and exit codes.
+Summarize checks, unresolved findings and unverified claims without repeating tool output.
 
-## Revisit the argument
-
-If an anticipated requirement influenced the design, walk through that change against the finished code.
-Name the files and responsibilities it would touch, callers that remain stable, and assumptions that proved wrong.
-Remove speculative machinery that did not earn its cost.
-Distinguish the walkthrough from an implemented and tested follow-up.
-If the design rested entirely on the current request, finish with verification of that change.
-
-When the user authorizes a real follow-up, compare its actual scope with any earlier prediction.
-Verify both new behavior and original contracts.
-Review responsibility cohesion, dependency direction, names in use, review effort, and unnecessary abstractions.
-File/line counts are evidence of spread, not targets to minimize.
-
-Done means required behavior and checks hold, significant diagnostic findings have a disposition, and the design argument reflects the actual result.
-Do not claim proven changeability from a metric score or hypothetical walkthrough alone.
+If a prediction shaped the design, walk through the hypothetical change against the finished code.
+Identify affected files, responsibilities, stable callers and mistaken assumptions.
+Remove unused speculative machinery.
+For an authorized follow-up, compare the actual change with the prediction.
+Review cohesion, dependency direction, names, review effort and unnecessary abstractions.
+File and line counts indicate spread.
+Only an implemented and tested follow-up verifies the prediction.

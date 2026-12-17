@@ -1,4 +1,28 @@
 module JezEval
+  # Include failed attempts in the work spent getting a successful result.
+  class TokenSummary
+    def initialize(outcomes)
+      @counts = outcomes.map { |outcome| outcome.run.tokens }
+      @successes = outcomes.count(&:successful?)
+    end
+
+    def to_s
+      return "usage unavailable" unless @counts.all?
+
+      fresh = @counts.sum(&:uncached_input)
+      output = @counts.sum(&:output)
+      "#{fresh} uncached input, #{@counts.sum(&:cached_input)} cached input, #{output} output#{rate(fresh + output)}"
+    end
+
+    private
+
+    def rate(amount)
+      return "" if @successes.zero?
+
+      format(", %.1f uncached input + output per success", amount.fdiv(@successes))
+    end
+  end
+
   # The outcomes of one fixture under one condition.
   class Cohort
     def initialize(outcomes)
@@ -7,23 +31,44 @@ module JezEval
 
     def heading
       run = @outcomes.first.run
-      "#{run.fixture.name}  #{run.condition.name}  (#{@outcomes.size} runs, #{format("$%.2f", cost)})"
+      "#{@outcomes.first.agent}  #{run.fixture.name}  #{run.condition.name}  (#{@outcomes.size} runs, #{cost})"
     end
 
-    # Each check's name with how many runs it passed.
     def tallies
-      verdicts.keys.to_h do |check|
-        [check, "#{passes(check)}/#{@outcomes.size} [#{verdicts.fetch(check).first.category}]"]
+      rows = { "overall success" => "#{@outcomes.count(&:successful?)}/#{@outcomes.size}",
+               "tokens" => TokenSummary.new(@outcomes).to_s }
+      rows["follow-up success"] = follow_up_success if staged?
+      groups.each do |(stage, check), results|
+        label = staged? && stage == "initial" ? "initial #{check}" : check
+        rows[label] = tally(results)
       end
+      rows
     end
 
     private
 
-    def cost = @outcomes.sum { |outcome| outcome.run.cost }
+    def staged? = @outcomes.first.run.fixture.follow_up?
 
-    def verdicts = @verdicts ||= @outcomes.flat_map(&:verdicts).group_by(&:check)
+    def cost
+      amounts = @outcomes.map { |outcome| outcome.run.cost }
+      amounts.include?(nil) ? "cost unavailable" : format("$%.2f", amounts.sum)
+    end
 
-    def passes(check) = verdicts.fetch(check).count(&:passed)
+    def groups = @outcomes.flat_map(&:verdicts).group_by(&:key)
+
+    def follow_up_success
+      eligible = @outcomes.count(&:follow_up_evaluated?)
+      "#{@outcomes.count(&:successful?)}/#{eligible} eligible, #{@outcomes.size - eligible} not run"
+    end
+
+    def tally(results)
+      counts = results.map(&:status).tally
+      missing = counts.fetch("unmeasured", 0)
+      parts = ["#{counts.fetch("passed", 0)}/#{results.size - missing}"]
+      parts << "#{counts.fetch("findings")} with findings" if counts.key?("findings")
+      parts << "#{missing} unmeasured" if missing.positive?
+      "#{parts.join(", ")} [#{results.first.category}]"
+    end
   end
 
   # How often each check passed, per fixture and condition, across a batch of outcomes.

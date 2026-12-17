@@ -21,6 +21,11 @@ class EvalCliTest < Minitest::Test
     assert_equal %w[none skill@HEAD], options.conditions.map(&:name)
   end
 
+  def test_rtk_is_automatic_and_can_be_disabled
+    assert JezEval::Options.parse([]).rtk
+    refute JezEval::Options.parse(["--no-rtk"]).rtk
+  end
+
   def test_invoke_names_the_skill_only_in_skill_conditions
     options = JezEval::Options.parse(%w[--invoke --condition none --condition skill@main])
 
@@ -37,13 +42,14 @@ class EvalCliTest < Minitest::Test
 
   def test_a_batch_reports_progress_and_a_summary
     build = commit_reference("pragmatic-holds", "lib/holds.rb", message: "Build holds")
-    agent = ScriptedAgent.new(phase("Mode: pragmatic"), phase("Done.", build))
+    agent = ScriptedAgent.new(phase("Mode: pragmatic"), phase("Done.", build), phase("No changes."))
 
     status, output, = run_cli("--fixture", "pragmatic-holds", "--condition", "none", agent:)
 
     assert_equal 0, status
     assert_match "pragmatic-holds-none-1  ", output
     assert_match "Results: #{@results}", output
+    assert_match(%r{follow-up success +0/1 eligible}, output)
   end
 
   def test_a_skill_condition_installs_the_committed_skill_outside_the_agents_commits

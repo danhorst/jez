@@ -9,18 +9,95 @@ Keep correctness, process observations, metric diagnostics, and design judgment 
 bin/jez-eval --fixture progressive-shipping --runs 3
 bin/jez-eval --condition none --condition skill@HEAD
 bin/jez-eval --condition skill@REVISION --invoke --model sonnet --budget 3
+bin/jez-eval --fixture precise-late-fee --condition skill@HEAD --no-rtk
 ```
 
+Claude Code is the default.
+Choose one driver per batch with `--agent claude` or `--agent codex`.
+To compare the same fixtures and conditions, use a fresh results directory and run both commands from the same checkout.
+
+```sh
+bin/jez-eval --agent claude --runs 3 --results evals/results/comparison
+bin/jez-eval --agent codex --runs 3 --results evals/results/comparison
+```
+
+Both drivers default to all fixtures under `none` and `skill@HEAD`.
+Claude writes trial directories directly under the results directory and Codex uses its `codex/` subdirectory.
+Use a new directory for each comparison.
+All three fixtures now have follow-ups.
+Allow for an extra model phase for each successful initial implementation.
 Paid agent runs take minutes.
-The budget caps each phase, not the whole trial: a trial can use an initial phase, a continuation, and a follow-up.
 Local `bundle exec rake test` runs scripted agents and real analyzers without paid model calls.
 
-`none` gets no skill or hook.
-`skill@REVISION` gets the committed skill and its hook; `--invoke` explicitly names it.
+### Driver setup
+
+Install the chosen CLI on `PATH`.
+Keep the model and RTK settings consistent across conditions within each driver.
+Use `--model` to select a model supported by that CLI.
+
+- Claude Code uses project settings and its normal login.
+  Its `--budget` defaults to $5 per phase, and a trial can use an initial phase, a continuation, and a follow-up.
+- Codex runs [codex exec](https://developers.openai.com/codex/noninteractive/) with JSONL output.
+  Supply `CODEX_API_KEY` through the environment for the evaluation command.
+  The driver creates a fresh private home for each trial, so it does not inherit personal login files, user skills, or hooks.
+  It resumes the same thread for approval and follow-up.
+  Codex has no equivalent per-phase dollar cap, so the harness rejects `--budget` for Codex.
+  It records cumulative thread usage once, leaves dollar cost null, and reports automatic skill activation as unmeasured.
+
+### Compare token usage
+
+Use one fixture and condition to measure a small run, for example `bin/jez-eval --agent codex --fixture precise-late-fee --condition none`.
+Repeat with `--no-rtk` in a fresh directory to compare shell output filtering.
+Token counts never stop an approval, follow-up or later trial.
+Claude's per-phase dollar cap still applies.
+
+Each score keeps the driver's raw `usage` and adds `tokens` with uncached input, cached input and output.
+Claude sums phase counts, including cache writes as new input and reads as cached input.
+Codex uses cumulative thread counts, subtracts cached input from total input and counts reasoning within output.
+Missing required counts leave the breakdown unavailable.
+The cohort summary divides all attempts' uncached input plus output by the number of functional successes, including required follow-ups.
+It reports cached input separately and omits the rate when no attempt succeeds.
+Treat this as a measure of work, since prices vary by model and cache policy.
+
+### Skills and hooks
+
+`none` gets no Jez skill or edit hook.
+`skill@REVISION` gets the committed skill and its hook.
+Use `--invoke` to name the skill explicitly with `/jez` for Claude or `$jez` for Codex.
 `skill@HEAD` excludes uncommitted edits.
-Each run uses project settings only.
-The shell allowlist prevents stalls, not arbitrary code execution; Ruby is permitted.
-Keep model, budget, and tasks consistent across conditions.
+When a compatible `rtk` is on `PATH`, the evaluator adds the selected client's shell hook to each trial, including `none`.
+Use `--no-rtk` to disable it.
+Interactive harnesses use their own [RTK setup](https://github.com/rtk-ai/rtk/blob/develop/docs/guide/getting-started/supported-agents.md).
+
+Run only trusted fixtures and skill revisions in an isolated evaluation environment.
+The harness executes submitted Ruby code during scoring.
+Claude's shell allowlist permits Ruby.
+Codex uses the workspace-write sandbox with the trial's Git directory explicitly writable for commits.
+When the harness installs hooks it uses [one-off hook trust](https://developers.openai.com/codex/hooks/) for that invocation.
+This flag applies to all enabled hooks, so review system hooks as well as the selected skill and RTK executable.
+
+## Reproducing a batch
+
+Each driver writes a versioned `manifest.json` in its results directory before the first trial starts.
+For the comparison above, read `evals/results/comparison/manifest.json` and `evals/results/comparison/codex/manifest.json`.
+The evaluator rejects an existing manifest, existing trial directories, or duplicate trial labels before starting any trial.
+
+- `evaluator` records the checkout commit, dirty flag, SHA-256 of the evaluator and diagnostic inputs, Ruby runtime, and analyzer versions pinned in `Gemfile.lock`.
+- `agent` records the driver and CLI version, requested model, per-phase dollar budget, and requested and detected RTK settings and version.
+  An unavailable version is null.
+- `fixtures` records a SHA-256 for each complete fixture tree, including hidden tests, follow-ups, dotfiles, and references.
+- `trials` maps each trial directory to the fixture, condition, attempt, resolved skill commit, explicit invocation flag, and SHA-256 of the initial prompt.
+  After each scored trial the harness adds the applied RTK setting and the transcript filename, reported models, and outcome for each phase.
+  An entry without `phases` has no recorded result.
+
+To repeat a trial, use the recorded evaluator checkout and compare its digest and fixture digest before interpreting scores.
+Save local changes separately for a dirty checkout because a digest cannot restore those files.
+Pass the recorded `skill_commit` as `--condition skill@<commit>` to reproduce a moving revision such as `HEAD`.
+Use `--condition none` for the control, and match the recorded invocation, model, budget, and RTK settings in a new results directory.
+Check the reported models after the run because defaults and aliases can change.
+Claude reports model names in its stream, while Codex can also record the model in the trial's private session log.
+An empty model list means no model was observed for that phase.
+Matching inputs do not guarantee identical agent behavior.
 
 ## Stages and artifacts
 
@@ -37,7 +114,7 @@ Installed skill conditions omit `evals/` and `tests/` so their own bundled fixtu
 
 Results under `evals/results/<timestamp>/` include:
 
-- `score.json`: current results, categories, phase outcomes, total cost, leftover changes, and follow-up status.
+- `score.json`: driver, current results, categories, phase outcomes, total cost, token usage, RTK hook status, leftover changes, and follow-up status.
 - `initial-score.json`: first-stage results, preserved before the follow-up.
 - Phase transcripts and `follow-up.jsonl` when run.
 - `change-evidence.json`: before/after commits, changed paths, diff statistics, follow-up cost, and pending review status.
@@ -57,16 +134,24 @@ A clean working tree and successful phase are required; uncommitted repairs cann
 | Diagnostic    | RuboCop, Reek, Flog, Flay, and suppression findings. Review the tradeoffs; a tool error means measurement failed.                                                |
 | Design review | A human or separately authorized reviewer follows [design-review.md](design-review.md) using actual code and the second-change evidence. Pending until reviewed. |
 
-The console summarizes correctness separately and labels each check's category.
+Each verdict has a stable `check` name, a `stage` (`initial` or `follow_up`), a `category`, a `status`, and supporting detail.
+The `passed` field is true for `passed`, false for `failed` or diagnostic `findings`, and null for `unmeasured`.
+If a diagnostic command fails to run, the gate is unmeasured and its detail retains any findings from other scopes.
+An explicit `Mode:` declaration is optional.
+The evaluator compares one with the expected mode when present and records a missing declaration as unmeasured.
+
+Overall success requires passing correctness checks at every configured stage and counts all trials.
+Follow-up success counts only trials that reached that stage, with skipped trials listed separately.
+Each check shows passes over measured results for its stage, with unmeasured results reported separately.
 Compare individual outcomes across all trials; do not compare undifferentiated pass totals or treat lower metrics, fewer lines, or citation counts as better design.
 
 ## Fixtures
 
 | Fixture              | Initial task                             | Follow-up                                                        |
 | -------------------- | ---------------------------------------- | ---------------------------------------------------------------- |
-| precise-late-fee     | Extend untested legacy billing           | None; single-stage control                                       |
+| precise-late-fee     | Extend untested legacy billing           | Raise the late fee after 30 days overdue                         |
 | progressive-shipping | Restructure carriers and add FastFreight | Add optional carrier-specific insurance through existing callers |
-| pragmatic-holds      | Build a library holds queue              | None; single-stage control                                       |
+| pragmatic-holds      | Build a library holds queue              | Cancel one patron’s holds across titles                          |
 
 A fixture contains `task.md`, `repo/`, `hidden/`, `expectations.yml`, and `reference/`.
 Optional `follow-up/` holds a task, hidden tests, and a reference patch.

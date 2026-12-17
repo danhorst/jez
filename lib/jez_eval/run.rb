@@ -10,9 +10,13 @@ module JezEval
 
     def text = transcripts.map(&:text).join("\n")
 
-    def cost = transcripts.sum(&:cost)
+    def cost
+      transcripts.sum(&:cost) if transcripts.all?(&:cost)
+    end
 
-    def skills = transcripts.flat_map(&:skills)
+    def skills_reported? = transcripts.all?(&:skills)
+
+    def skills = transcripts.flat_map(&:skills).compact
 
     # Whether a skill loaded under its own name or namespaced by a plugin.
     def loaded?(skill) = skills.any? { |loaded| loaded.to_s.split(":").last == skill }
@@ -25,9 +29,17 @@ module JezEval
 
     def continuation_context = { workspace:, session: transcripts.last.session_id }
 
+    def tokens
+      TokenCounts.from(usage) if transcripts.all? { |phase| TokenCounts.reported?(phase) }
+    end
+
     def summary
-      { fixture: fixture.name, condition: condition.name, cost_usd: cost,
+      { fixture: fixture.name, condition: condition.name, cost_usd: cost, usage:, tokens: tokens&.to_h,
         commit: workspace.head, uncommitted_changes: }
     end
+
+    private
+
+    def usage = transcripts.reduce({}) { |total, phase| phase.accumulate_usage(total) }
   end
 end

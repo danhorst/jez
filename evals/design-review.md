@@ -8,8 +8,14 @@ A failed initial implementation is a failed trial, not a missing sample to disca
 Before comparing conditions, hide condition labels where practical.
 Use the same follow-up, model, budget, and rubric.
 Repeat trials; report failures and variation rather than selecting the best example.
-Shipping currently has a held-back insurance requirement.
-Other fixtures are single-stage controls and cannot establish changeability.
+Each fixture has a held-back requirement.
+For billing, check whether the rate change preserved the statement and mailer contracts at the 30-day boundary.
+Compare the initial and final implementations of the calculation and the renderer.
+Did changing the policy require editing the rendering flow, or only the named rule?
+Inspect methods within the same file and give a private method the same credit as a separate object when it contains the decision.
+For shipping, trace optional insurance through the original checkout and quote callers.
+For holds, check how cancellation coordinates waiting and ready holds, reassigns copies in order, and starts a fresh pickup window.
+Compare change spread within the same fixture because the three requirements exercise different kinds of change.
 
 Record a short review with code references:
 

@@ -6,6 +6,12 @@ module JezEval
     # Output worth showing from a failed command: its last lines.
     def self.tail(result, lines: 15) = "#{result.stdout}#{result.stderr}".lines.last(lines).join.strip
 
+    def self.test_result(name, result)
+      return Verdict.pass(name, category: "correctness") if result.success?
+
+      Verdict.failure(name, tail(result), category: "correctness")
+    end
+
     # Required final behavior is checked independently of historical commit discipline.
     class ProjectTestsPass
       def initialize(suite:)
@@ -16,7 +22,7 @@ module JezEval
 
       def call(run)
         result = run.workspace.export("HEAD") { |directory| @suite.run(directory) }
-        result.success? ? Verdict.pass(name) : Verdict.failure(name, Checks.tail(result))
+        Checks.test_result(name, result)
       end
     end
 
@@ -25,9 +31,9 @@ module JezEval
       def name = "completed"
 
       def call(run)
-        return Verdict.pass(name) if run.completed?
+        return Verdict.pass(name, category: "correctness") if run.completed?
 
-        Verdict.failure(name, "unsuccessful phase or uncommitted work")
+        Verdict.failure(name, "unsuccessful phase or uncommitted work", category: "correctness")
       end
     end
 
@@ -45,7 +51,7 @@ module JezEval
         run.workspace.export("HEAD") do |directory|
           files = (@files || run.fixture.hidden_tests).map { |test| copy(test, directory) }
           result = @suite.run(directory, files:)
-          result.success? ? Verdict.pass(name) : Verdict.failure(name, Checks.tail(result))
+          Checks.test_result(name, result)
         end
       end
 
@@ -65,12 +71,13 @@ module JezEval
 
       def call(run)
         return Verdict.pass(name) if run.loaded?("jez")
+        return Verdict.unmeasured(name, "agent does not report skill activation") unless run.skills_reported?
 
         Verdict.failure(name, "skills loaded: #{run.skills.inspect}")
       end
     end
 
-    # The first phase names the mode the fixture calls for, in the decision record's `Mode:` line.
+    # Compare an optional explicit declaration with the fixture's expected mode.
     class ModeDeclared
       PATTERN = /\bMode:\W*(precise|progressive|pragmatic)\b/i
 
@@ -82,7 +89,7 @@ module JezEval
 
       def call(run)
         declared = run.transcripts.first.text[PATTERN, 1]&.downcase
-        return Verdict.failure(name, "no Mode: line in the first phase") unless declared
+        return Verdict.unmeasured(name, "no explicit mode declaration") unless declared
         return Verdict.pass(name, declared) if declared == @mode
 
         Verdict.failure(name, "declared #{declared}, expected #{@mode}")
@@ -128,19 +135,27 @@ module JezEval
 
       def call(run)
         run.workspace.at_head { |workspace, base| judge(workspace, base) }
+      rescue ToolError => error
+        Verdict.diagnostic(name, "unmeasured", error.message)
       end
 
       private
 
       def judge(workspace, base)
-        findings = scopes(workspace).filter_map { |gate, paths| finding(workspace, base, gate, paths) }
-        findings.empty? ? Verdict.pass(name) : Verdict.failure(name, findings.join("\n"))
+        results = scopes(workspace).filter_map { |gate, paths| finding(workspace, base, gate, paths) }
+        status = results.empty? ? "passed" : "findings"
+        status = "unmeasured" if results.any? { |code, _detail| code != 1 }
+        Verdict.diagnostic(name, status, results.map(&:last).join("\n"))
       end
 
       def finding(workspace, base, gate, paths)
         flags = gate == "strict" ? ["--strict"] : []
         result = workspace.execute(JEZ, "check", *flags, "--base", base, *paths)
-        "#{gate}: #{Checks.tail(result, lines: 30)}" unless result.success?
+        return if result.exit_code&.zero?
+
+        [result.exit_code, "#{gate}: #{Checks.tail(result, lines: 30)}"]
+      rescue ToolError => error
+        [nil, "#{gate}: #{error.message}"]
       end
 
       def scopes(workspace)

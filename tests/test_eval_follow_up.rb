@@ -20,6 +20,8 @@ class EvalFollowUpTest < Minitest::Test
     outcome = shipping(extend_shipping)
     assert_correctness(outcome)
     assert_change_evidence(outcome.directory)
+    assert_stages(outcome.directory)
+    assert_mixed_summary(outcome)
     assert_follow_up_transcript(outcome.run)
   end
 
@@ -27,6 +29,8 @@ class EvalFollowUpTest < Minitest::Test
     outcome = shipping(nothing)
     failed = verdict(outcome, "follow-up hidden tests pass")
     refute failed.passed
+    refute outcome.successful?
+    assert_match(%r{follow-up success +0/1 eligible}, JezEval::Summary.new([outcome]).to_s)
     assert_includes failed.detail, "InsuranceAcceptanceTest"
     assert verdict(outcome, "preserved hidden tests pass").passed
   end
@@ -40,12 +44,31 @@ class EvalFollowUpTest < Minitest::Test
   end
 
   def test_diagnostic_findings_are_not_correctness_failures
-    diagnostic = JezEval::Verdict.failure("quality gate", "duplication retained for different business rules")
+    diagnostic = JezEval::Verdict.diagnostic("quality gate", "findings", "duplication")
     assert_equal "diagnostic", diagnostic.category
     assert_equal "diagnostic", diagnostic.to_h.fetch(:category)
   end
 
   private
+
+  def assert_stages(directory)
+    initial = read_result(directory, "initial-score.json").fetch("verdicts")
+    final = read_result(directory, "score.json").fetch("verdicts")
+    assert_equal(initial, final.select { |item| item.fetch("stage") == "initial" })
+    assert_equal ["follow_up"], (final - initial).map { |item| item.fetch("stage") }.uniq
+  end
+
+  def assert_mixed_summary(outcome)
+    failure = JezEval::Verdict.failure(HIDDEN_TESTS, "broken", category: "correctness")
+    failed = outcome.with(verdicts: [failure])
+    summary = JezEval::Summary.new([failed, outcome]).to_s
+    assert_match(%r{overall success +1/2}, summary)
+    assert_includes summary, "280.0 uncached input + output per success"
+    assert_match(%r{follow-up success +1/1 eligible, 1 not run}, summary)
+    assert_match(%r{initial hidden tests pass +1/2}, summary)
+    assert_match(%r{follow-up hidden tests pass +1/1}, summary)
+    refute_match(/^ +hidden tests pass /, summary)
+  end
 
   def assert_correctness(outcome)
     failures = outcome.verdicts.select { |item| item.category == "correctness" && !item.passed }

@@ -3,7 +3,9 @@ require "tmpdir"
 
 module JezEval
   # What the agent had committed and left uncommitted at one moment.
-  Snapshot = Data.define(:commits, :dirty)
+  Snapshot = Data.define(:commits, :dirty) do
+    def untouched? = commits.empty? && dirty.empty?
+  end
 
   # A fixture's repository copied into its own git repository, with the starting state committed as the base.
   class Workspace

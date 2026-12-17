@@ -34,7 +34,7 @@ module JezEval
       before = @initial.run.workspace.head
       files = acceptance_tests
       run = @initial.run.with_transcript(converse)
-      verdicts = initial_verdicts + checks(run, files)
+      verdicts = @initial.verdicts + follow_up_verdicts(run, files)
       record_evidence(run, before)
       @initial.with(run:, verdicts:)
     end
@@ -42,8 +42,6 @@ module JezEval
     private
 
     def artifact(name) = File.join(@initial.directory, name)
-
-    def initial_verdicts = @initial.verdicts.map(&:as_initial)
 
     def acceptance_tests
       files = @initial.run.fixture.follow_up_tests
@@ -56,6 +54,10 @@ module JezEval
       initial = @initial.run
       transcript = artifact("follow-up.jsonl")
       @agent.converse(initial.fixture.follow_up_task, transcript:, **initial.continuation_context)
+    end
+
+    def follow_up_verdicts(run, files)
+      checks(run, files).map { |verdict| verdict.with(stage: "follow_up") }
     end
 
     def checks(run, files)

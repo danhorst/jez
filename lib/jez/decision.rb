@@ -9,12 +9,13 @@ module Jez
         "1" => [
           "Precise",
           "Fix a bug",
-          "Change what an existing method does while keeping its interface the same.",
-          "Write a test for the result the caller should get.",
+          "Preserve the caller’s interface while changing the result.",
+          "Test the caller’s result. Isolate a new rule if it can change independently.",
           "The second reader is told they are first in line. Fix the position they receive.",
           {
-            "Existing interface" => "Which method or interface will you change?",
+            "Existing interface" => "Which interface should stay stable?",
             "Caller result" => "What result should the caller get?",
+            "Rule owner" => "Where would a rule change land if the caller stayed the same?",
             "Verification" => "What test or command will check that result?"
           }.freeze
         ],

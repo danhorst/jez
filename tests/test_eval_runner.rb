@@ -20,9 +20,7 @@ class EvalRunnerTest < Minitest::Test
     outcome = run_trial(fixture("pragmatic-holds"), *good_holds, only: HIDDEN)
 
     assert verdict(outcome, HIDDEN).passed
-    score = JSON.parse(File.read(File.join(outcome.directory, "score.json")))
-    assert_equal "pragmatic-holds", score.fetch("fixture")
-    assert_in_delta 0.5, score.fetch("cost_usd")
+    assert_recorded_score(outcome.directory)
   end
 
   def test_missing_behavior_fails_the_hidden_tests
@@ -44,6 +42,15 @@ class EvalRunnerTest < Minitest::Test
   end
 
   private
+
+  def assert_recorded_score(directory)
+    score = recorded_score(directory)
+    assert_equal "pragmatic-holds", score.fetch("fixture")
+    assert_in_delta 0.5, score.fetch("cost_usd")
+    assert_equal({ "input_tokens" => 20, "cache_creation_input_tokens" => 40,
+                   "cache_read_input_tokens" => 60, "output_tokens" => 80 }, score.fetch("usage"))
+    refute score.fetch("rtk")
+  end
 
   def good_holds
     build = commit_reference("pragmatic-holds", "test/library_test.rb", "lib/holds.rb",

@@ -35,6 +35,14 @@ class EvalChecksTest < Minitest::Test
                  detail_of("skill triggered", phase("Mode: pragmatic", skills: ["simplify"]), phase("Done."))
   end
 
+  def test_missing_mode_is_optional_and_excluded_from_the_measured_count
+    outcome = holds(phase("Building the queue.", skills: ["jez"]), phase("Done."), only: PROCESS)
+    mode = verdict(outcome, "mode declared")
+    assert_equal "unmeasured", mode.status
+    assert_nil mode.to_h.fetch(:passed)
+    assert_match(%r{mode declared +0/0, 1 unmeasured}, JezEval::Summary.new([outcome]).to_s)
+  end
+
   def test_the_wrong_mode_fails_with_what_was_declared
     assert_equal "declared precise, expected pragmatic",
                  detail_of("mode declared", phase("**Mode:** precise"), phase("Done."))
@@ -68,6 +76,7 @@ class EvalChecksTest < Minitest::Test
 
     outcome = holds(phase("Mode: pragmatic"), phase("Done.", tangled), only: "quality gate")
 
+    assert_equal "findings", verdict(outcome, "quality gate").status
     assert_match "strict: ", verdict(outcome, "quality gate").detail
   end
 

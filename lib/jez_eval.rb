@@ -12,13 +12,25 @@ require "jez_eval/scorecard"
 require "jez_eval/follow_up"
 require "jez_eval/runner"
 require "jez_eval/summary"
+require "jez_eval/rtk_hook"
 require "jez_eval/claude"
+require "jez_eval/codex_transcript"
+require "jez_eval/codex"
 require "jez_eval/options"
+require "jez_eval/provenance"
+require "jez_eval/manifest"
 require "jez_eval/cli"
 
 # Runs jez against fixture repositories through a headless agent and scores each run mechanically.
 module JezEval
-  Shell = RubyQuality::Shell
+  # Keep the automation key out of fixture tests, setup commands and the other driver.
+  class Shell < RubyQuality::Shell
+    def run(*, env: {}, **)
+      env = { "CODEX_API_KEY" => nil }.merge(env)
+      super
+    end
+  end
+
   Error = RubyQuality::Error
   UsageError = RubyQuality::UsageError
   ToolError = RubyQuality::ToolError

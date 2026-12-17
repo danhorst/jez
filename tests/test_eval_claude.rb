@@ -4,20 +4,7 @@ require_relative "eval_support"
 
 # How the Claude adapter invokes Claude Code.
 class EvalClaudeTest < Minitest::Test
-  # Records each command and answers with a canned stream-json transcript.
-  class RecordingShell
-    attr_reader :commands
-
-    def initialize
-      @commands = []
-    end
-
-    def run(*argv, stdin:, **)
-      @commands << [argv, stdin]
-      transcript = { type: "result", subtype: "success", session_id: "abc", result: "ok" }.to_json
-      JezEval::Shell::Result.new(stdout: transcript, stderr: "", exit_code: 0)
-    end
-  end
+  include EvalSupport
 
   def setup
     @results = File.realpath(Dir.mktmpdir("jez-eval-claude"))
@@ -46,6 +33,13 @@ class EvalClaudeTest < Minitest::Test
     command, = converse_once(session: "abc")
 
     assert_includes command.each_cons(2).to_a, ["--resume", "abc"]
+  end
+
+  def test_a_success_subtype_with_an_error_does_not_count_as_success
+    path = File.join(@results, "phase.jsonl")
+    File.write(path, { type: "result", subtype: "success", is_error: true }.to_json)
+
+    assert_equal "error", JezEval::Transcript.new(path).outcome
   end
 
   private

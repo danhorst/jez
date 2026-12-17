@@ -1,0 +1,241 @@
+{
+  "paths": [
+    "lib/shipping/calculator.rb",
+    "lib/shipping/carriers.rb",
+    "lib/shipping/parcel.rb",
+    "lib/shipping/rates/postal.rb",
+    "lib/shipping/rates/courier.rb"
+  ],
+  "source_tree": "85ae96f0c7ae209ad2fa905d7972cb2e67121ba4",
+  "workloads": [
+    {
+      "size": 1,
+      "gate": "ratchet",
+      "runs": [
+        {
+          "seconds": 2.7388550001196563,
+          "calls": {
+            "git": 4,
+            "rubocop": 2,
+            "reek": 2,
+            "flog": 2
+          },
+          "times": {
+            "git": 0.029423000290989876,
+            "rubocop": 1.5601749999914318,
+            "reek": 0.6827130001038313,
+            "flog": 0.4630050000268966
+          }
+        },
+        {
+          "seconds": 2.5564840000588447,
+          "calls": {
+            "git": 4,
+            "rubocop": 2,
+            "reek": 2,
+            "flog": 2
+          },
+          "times": {
+            "git": 0.027739999815821648,
+            "rubocop": 1.2650320001412183,
+            "reek": 0.7971289998386055,
+            "flog": 0.46531599992886186
+          }
+        },
+        {
+          "seconds": 2.09897099994123,
+          "calls": {
+            "git": 4,
+            "rubocop": 2,
+            "reek": 2,
+            "flog": 2
+          },
+          "times": {
+            "git": 0.0239869998767972,
+            "rubocop": 1.0815149997361004,
+            "reek": 0.6044640000909567,
+            "flog": 0.3877029998693615
+          }
+        }
+      ]
+    },
+    {
+      "size": 1,
+      "gate": "strict",
+      "runs": [
+        {
+          "seconds": 1.4892890001647174,
+          "calls": {
+            "git": 4,
+            "rubocop": 1,
+            "reek": 1,
+            "flog": 1,
+            "flay": 1
+          },
+          "times": {
+            "git": 0.030587000073865056,
+            "rubocop": 0.6078520000446588,
+            "reek": 0.41219100006856024,
+            "flog": 0.25608700001612306,
+            "flay": 0.1797710000537336
+          }
+        },
+        {
+          "seconds": 1.30384900001809,
+          "calls": {
+            "git": 4,
+            "rubocop": 1,
+            "reek": 1,
+            "flog": 1,
+            "flay": 1
+          },
+          "times": {
+            "git": 0.02773700002580881,
+            "rubocop": 0.5569239999167621,
+            "reek": 0.32319400017149746,
+            "flog": 0.22885900014080107,
+            "flay": 0.16481700004078448
+          }
+        },
+        {
+          "seconds": 1.3783189998939633,
+          "calls": {
+            "git": 4,
+            "rubocop": 1,
+            "reek": 1,
+            "flog": 1,
+            "flay": 1
+          },
+          "times": {
+            "git": 0.025867000222206116,
+            "rubocop": 0.6261849999427795,
+            "reek": 0.3438750000204891,
+            "flog": 0.2164149999152869,
+            "flay": 0.16401399997994304
+          }
+        }
+      ]
+    },
+    {
+      "size": 5,
+      "gate": "ratchet",
+      "runs": [
+        {
+          "seconds": 6.947542999871075,
+          "calls": {
+            "git": 8,
+            "rubocop": 2,
+            "reek": 10,
+            "flog": 10
+          },
+          "times": {
+            "git": 0.0525219994597137,
+            "rubocop": 1.4518669999670237,
+            "reek": 3.3233550002332777,
+            "flog": 2.11330800014548
+          }
+        },
+        {
+          "seconds": 6.9954999999608845,
+          "calls": {
+            "git": 8,
+            "rubocop": 2,
+            "reek": 10,
+            "flog": 10
+          },
+          "times": {
+            "git": 0.05301000061444938,
+            "rubocop": 1.4333699997514486,
+            "reek": 3.3596010003238916,
+            "flog": 2.142582000233233
+          }
+        },
+        {
+          "seconds": 7.089308999944478,
+          "calls": {
+            "git": 8,
+            "rubocop": 2,
+            "reek": 10,
+            "flog": 10
+          },
+          "times": {
+            "git": 0.057471999898552895,
+            "rubocop": 1.4323129998520017,
+            "reek": 3.3709909997414798,
+            "flog": 2.219960000831634
+          }
+        }
+      ]
+    },
+    {
+      "size": 5,
+      "gate": "strict",
+      "runs": [
+        {
+          "seconds": 3.5748699998948723,
+          "calls": {
+            "git": 8,
+            "rubocop": 1,
+            "reek": 5,
+            "flog": 5,
+            "flay": 1
+          },
+          "times": {
+            "git": 0.05302899959497154,
+            "rubocop": 0.7331469999626279,
+            "reek": 1.6789700002409518,
+            "flog": 0.960777000291273,
+            "flay": 0.1439359998330474
+          }
+        },
+        {
+          "seconds": 3.5241940000560135,
+          "calls": {
+            "git": 8,
+            "rubocop": 1,
+            "reek": 5,
+            "flog": 5,
+            "flay": 1
+          },
+          "times": {
+            "git": 0.04663999960757792,
+            "rubocop": 0.6442120000720024,
+            "reek": 1.6396280000917614,
+            "flog": 1.0246480000205338,
+            "flay": 0.1634990000165999
+          }
+        },
+        {
+          "seconds": 3.6911820000968874,
+          "calls": {
+            "git": 8,
+            "rubocop": 1,
+            "reek": 5,
+            "flog": 5,
+            "flay": 1
+          },
+          "times": {
+            "git": 0.055857999715954065,
+            "rubocop": 0.7424510000273585,
+            "reek": 1.656431999988854,
+            "flog": 1.064500000094995,
+            "flay": 0.1664390000514686
+          }
+        }
+      ]
+    }
+  ],
+  "per_file": false,
+  "evaluator": {
+    "commit": "d529d91248aed3aafd811d94ef5541e03c2f1b06",
+    "dirty": true,
+    "sha256": "aed968ad7264ff6e1089f59ccbea33a0c3fe0092ecba205082ddbfac9fc1237a",
+    "ruby": "ruby 4.0.5 (2026-05-20 revision 64336ffd0e) +PRISM [arm64-darwin25]",
+    "locked_analyzers": {
+      "flay": "2.14.5",
+      "flog": "4.9.4",
+      "reek": "6.5.0",
+      "rubocop": "1.92.2"
+    }
+  }
+}

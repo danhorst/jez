@@ -16,7 +16,7 @@ jez decide
 
 Jez frames work in three ways:
 
-- **Precise** — Focus on changing a specific function without disturbing the surrounding code.
+- **Precise** — Preserve the caller’s interface and isolate a new rule when it can change independently.
 - **Progressive** — Realign or refactor a small area of the codebase by bringing it up to standards while keeping the changes within that boundary.
 - **Pragmatic** — Apply appropriate design principles to greenfield work.
 
@@ -69,6 +69,9 @@ The [evaluation harness](evals/README.md) uses the checkout's Git history and fi
 Use `./exe/jez check` to check your diff for regressions.
 Use `bundle exec rake check` to apply strict thresholds to Jez's own code and tests.
 The latter skips the legacy code in the benchmark fixtures under `evals/fixtures`.
+
+Run `bundle exec ruby scripts/benchmark_analyzers.rb` to compare both gates on one and five tracked files.
+See [analyzer performance](evals/benchmarks/README.md) for the workload and measured results.
 
 For Markdown, install `md-tools` 1.2.1 or later with `brew install danhorst/tap/md-tools`.
 Run `bundle exec rake lint:markdown` to check for one sentence per source line and aligned tables.

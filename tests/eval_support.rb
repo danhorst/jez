@@ -8,6 +8,28 @@ require "jez_eval"
 module EvalSupport
   FIXTURES = File.expand_path("../evals/fixtures", __dir__)
 
+  # Records each command and answers with a canned stream-json transcript.
+  class RecordingShell
+    attr_reader :commands
+
+    def initialize(probe_status: 0)
+      @probe_status = probe_status
+      @commands = []
+    end
+
+    def last_command = commands.last.first
+
+    def probes = commands.map(&:first).select { |argv| argv.last == "--help" }
+
+    def run(*argv, stdin: "", **)
+      @commands << [argv, stdin]
+      return JezEval::Shell::Result.new("", "", @probe_status) if argv.last == "--help"
+
+      transcript = { type: "result", subtype: "success", session_id: "abc", result: "ok" }.to_json
+      JezEval::Shell::Result.new(stdout: transcript, stderr: "", exit_code: 0)
+    end
+  end
+
   # Stands in for Claude Code: each phase runs a scripted change in the workspace and records what it "said".
   class ScriptedAgent
     Phase = Data.define(:says, :work, :skills)
@@ -15,6 +37,10 @@ module EvalSupport
     def initialize(*phases)
       @phases = phases
     end
+
+    def rtk_hook = nil
+
+    def prepare(_workspace) = {}
 
     def converse(_prompt, workspace:, transcript:, **)
       phase = @phases.shift
@@ -30,9 +56,12 @@ module EvalSupport
       loads = phase.skills.map { |skill| { type: "tool_use", name: "Skill", input: { skill: } } }
       [{ type: "assistant", session_id: "session",
          message: { content: [{ type: "text", text: phase.says }, *loads] } },
-       { type: "result", subtype: "success", session_id: "session", result: "", total_cost_usd: 0.25 }]
+       { type: "result", subtype: "success", session_id: "session", result: "", total_cost_usd: 0.25,
+         usage: { input_tokens: 10, cache_creation_input_tokens: 20, cache_read_input_tokens: 30, output_tokens: 40 } }]
     end
   end
+
+  def recorded_score(directory) = JSON.parse(File.read(File.join(directory, "score.json")))
 
   def fixture(name) = JezEval::Fixture.load(File.join(FIXTURES, name))
 

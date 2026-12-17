@@ -115,6 +115,18 @@ class ToolchainTest < Minitest::Test
     shell.calls.map(&:last).each { |options| assert_pinned_bundle(options) }
   end
 
+  def test_pinned_analyzers_use_the_running_ruby_even_when_path_prefers_another_bundler
+    shadow = write_file("bundle", "#!/bin/sh\necho wrong-bundler >&2\nexit 99\n")
+    File.chmod(0o755, shadow)
+    lib = File.expand_path("../lib", __dir__)
+    script = 'puts RubyQuality::Toolchain.new(directory: Dir.pwd).run("rubocop", "--version")'
+    env = { "PATH" => "#{@directory}:#{ENV.fetch("PATH")}" }
+    result = RubyQuality::Shell.new.run(RbConfig.ruby, "-I#{lib}", "-rruby_quality", "-e", script,
+                                        chdir: @directory, env:)
+    assert_predicate result, :success?, result.stderr
+    assert_match(/\d+\.\d+/, result.stdout)
+  end
+
   def test_project_failure_does_not_fall_back_to_pinned_rubocop
     gemfile = write_file("gems.rb", "")
     shell = RecordingShell.new(exit_code: 2)
@@ -132,9 +144,17 @@ class ToolchainTest < Minitest::Test
     output = toolchain.run("rubocop", "--cache", "false", "--format", "json", "--stdin", "example.rb",
                            stdin: "forbidden\n", accept: [0, 1])
     assert_includes cop_names(output), "QualityExtension/ForbiddenSend"
+    assert_batch_extension(toolchain)
   end
 
   private
+
+  def assert_batch_extension(toolchain)
+    sources = %w[first.rb second.rb].map { |path| RubyQuality::Source.new(path:, content: "forbidden\n") }
+    observations = RubyQuality::Measures::Rubocop.new(toolchain:).observe(sources)
+    custom = observations.select { |item| item.measure == "rubocop QualityExtension/ForbiddenSend" }
+    assert_equal sources.map(&:path), custom.map(&:path)
+  end
 
   def write_file(relative, content)
     path = File.join(@directory, relative)

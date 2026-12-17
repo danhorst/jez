@@ -9,6 +9,8 @@ module RubyQuality
     # RuboCop offenses counted per cop and file; counts survive the line shifts that offsets would not.
     # RuboCop finds the nearest .rubocop.yml from the path it is given, so nested configs apply.
     class Rubocop
+      FLAGS = %w[--format json --force-exclusion --stdin].freeze
+
       def initialize(toolchain:)
         @toolchain = toolchain
       end
@@ -16,15 +18,33 @@ module RubyQuality
       def baselined? = false
 
       def observe(sources)
-        sources.flat_map { |source| observations_for(source.path, offenses(source)) }
+        return [] if sources.empty?
+
+        reports = reports_for(sources)
+
+        sources.zip(reports).flat_map do |source, report|
+          offenses = report.fetch("files").flat_map { |file| file.fetch("offenses") }
+          observations_for(source.path, offenses)
+        end
+      rescue JSON::ParserError, KeyError, TypeError
+        raise ToolError, "invalid RuboCop report"
       end
 
       private
 
-      def offenses(source)
-        report = @toolchain.run("rubocop", "--format", "json", "--force-exclusion", "--stdin", source.path,
-                                stdin: source.content, accept: [0, 1])
-        JSON.parse(report).fetch("files").flat_map { |file| file.fetch("offenses") }
+      def reports_for(sources)
+        return [single_report(sources.first)] if sources.one?
+
+        entries = sources.map { |source| [source.path, [source.content].pack("m0")] }
+        output = @toolchain.run("rubocop_batch", *FLAGS, stdin: JSON.generate(entries))
+        reports = JSON.parse(output)
+        raise ToolError, "incomplete RuboCop batch" unless reports.is_a?(Array) && reports.size == sources.size
+
+        reports
+      end
+
+      def single_report(source)
+        JSON.parse(@toolchain.run("rubocop", *FLAGS, source.path, stdin: source.content, accept: [0, 1]))
       end
 
       def observations_for(path, offenses)

@@ -13,8 +13,8 @@ module JezEval
 
     def run(argv)
       options = Options.parse(argv)
-      outcomes = execute(options)
-      @stdout.puts "", Summary.new(outcomes), "Results: #{options.results}"
+      outcomes = execute(options, options.result_directory)
+      @stdout.puts "", Summary.new(outcomes), "Results: #{options.result_directory}"
       0
     rescue Error => error
       @stderr.puts "jez-eval: #{error.message}"
@@ -23,9 +23,21 @@ module JezEval
 
     private
 
-    def execute(options)
-      runner = Runner.new(agent: @agent || options.agent, results: options.results)
-      options.trials(@catalog).map { |trial| runner.run(trial).tap { |outcome| @stdout.puts outcome } }
+    def execute(options, directory)
+      trials = options.trials(@catalog)
+      agent = @agent || options.agent
+      manifest = Manifest.new(directory)
+      manifest.start(options, trials, agent)
+      run_trials(trials, Runner.new(agent:, results: directory), manifest)
+    end
+
+    def run_trials(trials, runner, manifest)
+      trials.map do |trial|
+        outcome = runner.run(trial)
+        manifest.record(outcome)
+        @stdout.puts outcome
+        outcome
+      end
     end
   end
 end

@@ -17,6 +17,26 @@ files=$(printf '%s' "$payload" | jq -r '
 
 findings=""
 errors=""
+# Keep paths as separate arguments, including spaces and shell metacharacters.
+check_group() {
+  report=$(cd "$root" && "$jez" check "$@" 2>&1)
+  case $? in
+    0) ;;
+    1) findings="$findings$report
+" ;;
+    *)
+      # An analyzer failure must not hide findings from the rest of the patch.
+      if [ "$#" -gt 1 ]; then
+        for path do check_group "$path"; done
+      else
+        errors="$errors$report
+"
+      fi ;;
+  esac
+}
+
+root=""
+set --
 while IFS= read -r file; do
   case "$file" in
     "") continue ;;
@@ -29,19 +49,17 @@ while IFS= read -r file; do
   esac
   [ -f "$file" ] || continue
   directory=$(dirname -- "$file")
-  git -C "$directory" rev-parse --show-toplevel >/dev/null 2>&1 || continue
-
-  report=$(cd "$directory" && "$jez" check "$file" 2>&1)
-  case $? in
-    0) ;;
-    1) findings="$findings$report
-" ;;
-    *) errors="$errors$report
-" ;;
-  esac
+  repo=$(git -C "$directory" rev-parse --show-toplevel 2>/dev/null) || continue
+  if [ "$repo" != "$root" ]; then
+    if [ "$#" -gt 0 ]; then check_group "$@"; fi
+    set --
+    root=$repo
+  fi
+  set -- "$@" "$file"
 done <<EOF
 $files
 EOF
+if [ "$#" -gt 0 ]; then check_group "$@"; fi
 
 if [ -n "$findings" ]; then
   printf '%sAdvisory: review these findings against the design argument; fix or record a reasoned tradeoff.\n' "$findings"

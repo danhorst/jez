@@ -17,6 +17,14 @@ Defer it if the behavioral change will remove the awkward code anyway.
 
 Write the call as the consumer would use it.
 Inspect what the consumer must know to make the call.
+Even a single caller can combine unrelated decisions.
+For example, a pickup notice displays a deadline.
+If the request introduces a calendar rule for deciding that date, give the rule a name and pass the result to the formatter.
+A private method can suffice when the inputs are local.
+A small object earns its place when it groups related inputs and decisions or lets you exercise the rule independently.
+If only the displayed date format changes, edit the formatter directly.
+Check both choices by asking which code would change if the calendar changed and the wording stayed fixed.
+
 If several callers repeatedly fetch state and apply the same domain rule, consider putting the decision with the object responsible for that rule.
 If the callers need different policies, keep that variation visible.
 [*Practical Object-Oriented Design in Ruby*](https://www.poodr.com/) (POODR) guides this responsibility and dependency analysis.

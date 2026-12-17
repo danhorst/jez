@@ -43,6 +43,37 @@ class DecisionTest < Minitest::Test
     assert_includes output, "Write down the first thing someone should be able to do"
   end
 
+  def test_precise_plan_distinguishes_the_caller_from_the_rule_owner
+    answers = ["1", "p", "notice", "Show pickup date", "Pickup calendar", "rake test"]
+    output, errors, status = jez("decide", input: answers.join("\n"))
+
+    assert_predicate status, :success?, errors
+    assert_includes output, "Existing interface: notice"
+    assert_includes output, "Caller result: Show pickup date"
+    assert_includes output, "Rule owner: Pickup calendar"
+    assert_includes output, "Verification: rake test"
+  end
+
+  def test_precise_recommendation_covers_independent_rules_without_opening_a_plan
+    output, errors, status = jez("decide", input: "1\n\n")
+
+    assert_predicate status, :success?, errors
+    assert_includes output, "Isolate a new rule if it can change independently"
+    refute_includes output, "Design plan"
+  end
+
+  def test_bundled_skill_teaches_both_precise_choices_without_the_reference
+    skill, errors, status = jez("skill")
+    assert_predicate status, :success?, errors
+    precise = skill.split(/^## /).find { |section| section.start_with?("Precise changes") }
+    assert_includes precise, "Keep new business calculations out of rendering"
+    assert_includes precise, "named method or a small object"
+    assert_includes precise, "move the decision behind the call"
+    assert_includes precise, "straightforward correction to an existing rule in place"
+    assert_includes precise, "regression test through the caller"
+    refute_match(/late fee|invoice|30 days/i, precise)
+  end
+
   def test_decide_asks_for_preserved_behavior_in_a_progressive_plan
     output, _, status = jez("decide", input: "2\np\nMove queue ordering\nKeep return order\nrake test\n")
 

@@ -49,36 +49,14 @@ class RegressionsTest < Minitest::Test
     assert_empty findings(original, "#{original}y = 2\n")
   end
 
-  class GateWorkspace
-    CHANGES = { "A" => ["new.rb", "README.md"].freeze, "M" => ["old.rb"].freeze }.freeze
-
-    attr_reader :commands, :snapshot_checked
-
-    def initialize
-      @commands = []
+  def test_strict_reports_duplicates_in_paths_with_spaces
+    with_git_workspace do |workspace|
+      duplicate_files(workspace.root)
+      result = workspace.execute(JezEval::Checks::GateHeld::JEZ, "check", "--strict")
+      assert_equal 1, result.exit_code, result.stderr
+      assert_match(/one file.rb:\d+.*flay/, result.stdout)
+      assert_match(%r{nested folder/two file.rb:\d+.*flay}, result.stdout)
     end
-
-    def at_head
-      @snapshot_checked = true
-      yield self, "baseline"
-    end
-
-    def changed(filter:) = CHANGES.fetch(filter)
-
-    def execute(*arguments)
-      @commands << arguments
-      RubyQuality::Shell::Result.new(stdout: "", stderr: "", exit_code: 0)
-    end
-  end
-
-  def test_quality_checks_combine_matching_gates_on_a_committed_snapshot
-    workspace = GateWorkspace.new
-    run = Struct.new(:workspace).new(workspace)
-    policy = Struct.new(:added, :modified).new("strict", "strict")
-    assert JezEval::Checks::GateHeld.new(policy).call(run).passed
-    assert workspace.snapshot_checked
-    commands = workspace.commands.map { |args| args.drop(1) }
-    assert_equal [%w[check --strict --base baseline new.rb old.rb]], commands
   end
 
   def test_baseline_condition_has_no_approval_requirement
@@ -91,6 +69,11 @@ class RegressionsTest < Minitest::Test
   end
 
   private
+
+  def duplicate_files(root)
+    FileUtils.mkdir_p(File.join(root, "nested folder"))
+    ["one file.rb", "nested folder/two file.rb"].each { |path| FileUtils.cp(__FILE__, File.join(root, path)) }
+  end
 
   def with_git_workspace
     Dir.mktmpdir("jez-review") do |directory|

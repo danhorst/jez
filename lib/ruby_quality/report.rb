@@ -27,7 +27,18 @@ module RubyQuality
     end
 
     def lines(finding)
-      ["  #{finding}", *finding.observation.details.first(DETAILS_SHOWN).map { |detail| "    #{detail}" }]
+      sample = finding.observation.details.first(DETAILS_SHOWN)
+      ["  #{finding}", *compact(sample).map { |detail| "    #{detail}" }]
+    end
+
+    # Share the message when several sampled offenses differ only by line.
+    def compact(sample)
+      sample.group_by { |detail| detail.sub(/\Aline \d+: /, "") }.map do |message, group|
+        next group.first if group.one?
+
+        locations = group.filter_map { |detail| detail[/\Aline (\d+): /, 1] }
+        locations.empty? ? message : "lines #{locations.join(", ")}: #{message}"
+      end
     end
 
     def plural(count, noun) = "#{count} #{noun}#{"s" unless count == 1}"
