@@ -1,0 +1,49 @@
+# Each replacement applies independently to the extended reference's cancel_holds body.
+sha256: eb0d326d879ed228a950534fe3f1760eb2ca50446bb23f6123074011e54c268c
+variants:
+  no_removal:
+    from: |-
+      waiting = @lines.each_value.count { |line| line.withdraw(patron) }
+      ready = @desk.cancel(patron)
+      ready.each { |claim| route(claim.title) }
+      waiting + ready.size
+    to: |-
+      @lines.each_value.count { |line| line.waiting?(patron) } + ready_for(patron).size
+  wrong_count:
+    from: waiting + ready.size
+    to: waiting + ready.size + 1
+  waiting_only:
+    from: ready = @desk.cancel(patron)
+    to: ready = []
+  ready_only:
+    from: waiting = @lines.each_value.count { |line| line.withdraw(patron) }
+    to: waiting = 0
+  one_title:
+    from: |-
+      waiting = @lines.each_value.count { |line| line.withdraw(patron) }
+      ready = @desk.cancel(patron)
+      ready.each { |claim| route(claim.title) }
+      waiting + ready.size
+    to: |-
+      return 1 if @lines.each_value.any? { |line| line.withdraw(patron) }
+
+      claim = @desk.claims.find { |item| item.patron == patron }
+      return 0 unless claim
+
+      @desk.release(claim)
+      route(claim.title)
+      1
+  wrong_waiter:
+    from: ready.each { |claim| route(claim.title) }
+    to: |-
+      ready.each do |claim|
+        queue = @lines[claim.title].instance_variable_get(:@waiting)
+        queue[0], queue[1] = queue[1], queue[0] if queue.size > 1
+        route(claim.title)
+      end
+  other_patron:
+    from: ready = @desk.cancel(patron)
+    to: |-
+      ready = @desk.cancel(patron)
+      other = @desk.claims.first
+      @desk.release(other) if other

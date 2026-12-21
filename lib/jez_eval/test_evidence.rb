@@ -1,5 +1,6 @@
 require "fileutils"
 require "tmpdir"
+require_relative "holds_faults"
 
 module JezEval
   # Only a completed Minitest summary can establish a test failure.
@@ -76,15 +77,18 @@ module JezEval
 
       initial_reference = ReferenceSuite.new(@fixture, "initial").measure(source)
       sensitivity = Sensitivity.classify(initial_reference[:status], reference[:status])
-      { reference:, initial_reference:, sensitivity: }
+      results = { reference:, initial_reference:, sensitivity: }
+      return results unless @fixture.name == "pragmatic-holds"
+
+      results.merge(HoldsFaults.new(self).compare(source, reference))
     end
 
     def measure(source)
       return { status: "empty" } unless source
 
       Dir.mktmpdir("jez-reference") do |root|
-        overlay(root)
-        replace_tests(source, root)
+        prepare(source, root)
+        yield root if block_given?
         TestEvidence.measure(File.realpath(root))
       end
     rescue SystemCallError => error
@@ -92,6 +96,11 @@ module JezEval
     end
 
     private
+
+    def prepare(source, root)
+      overlay(root)
+      replace_tests(source, root)
+    end
 
     def overlay(root)
       FileUtils.cp_r(File.join(@fixture.repository, "."), root)

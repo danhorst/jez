@@ -23,7 +23,7 @@ module JezEval
                   project: totals(:project), reference: totals(:reference), conflicts: }
       return results unless @stage == "follow_up"
 
-      results.merge(initial_reference: totals(:initial_reference), sensitivity:)
+      follow_up_counts(results)
     end
 
     def to_s
@@ -33,7 +33,7 @@ module JezEval
              "#{statuses.join(", ")} on reference"
       return text unless @stage == "follow_up"
 
-      "#{text}, #{sensitivity.fetch("sensitive", 0)}/#{@rows.size} sensitive"
+      "#{text}, #{sensitivity.fetch("sensitive", 0)}/#{@rows.size} sensitive#{HoldsFaults.summary(@rows)}"
     end
 
     def self.aggregate(results)
@@ -43,6 +43,12 @@ module JezEval
     end
 
     private
+
+    def follow_up_counts(results)
+      counts = results.merge(initial_reference: totals(:initial_reference), sensitivity:)
+      faults = HoldsFaults.tally(@rows)
+      faults.empty? ? counts : counts.merge(faults:)
+    end
 
     def sensitivity = @rows.map { |row| row.fetch(:sensitivity, "unavailable") }.tally
 

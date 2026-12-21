@@ -88,6 +88,37 @@ It leaves open whether they would detect a wrong cancellation count or reassignm
 The holds results therefore cannot support a direct comparison with billing and shipping on assertion sensitivity.
 No follow-up suite was empty or unavailable.
 
+## Holds cancellation faults
+
+**None of the six accepted suites caught a released copy going to the second waiter.**
+All six detected four or more of the seven faulty implementations, even though the original comparison stopped at a missing method.
+Only two detected the loss of another patron's existing ready hold.
+The clearest next test would put two patrons in line behind a ready hold, cancel it, then check who received the copy and who remains first in line.
+A separate test should verify that an unrelated ready hold survives cancellation.
+
+The [curated checks](README.md#curated-holds-faults) covered all eight historical holds follow-ups, including the two unsuccessful trials.
+Each variant kept the extended API and changed one aspect of cancellation.
+The table shows assertion detections over suites that passed the correct extension.
+Every measured pair yielded either a detection or a passing suite.
+There were no variant runtime errors or unavailable results.
+
+| Fault in the extended implementation                          | First | Repairs | Committed | Accepted |
+| ------------------------------------------------------------- | ----- | ------- | --------- | -------- |
+| Report the correct count but remove nothing                   | 4/4   | 7/7     | 6/7       | 6/6      |
+| Return one more than the number removed                       | 4/4   | 7/7     | 6/7       | 6/6      |
+| Remove waiting holds only                                     | 4/4   | 7/7     | 6/7       | 6/6      |
+| Remove ready holds only                                       | 3/4   | 2/7     | 4/7       | 4/6      |
+| Cancel just one title, preferring a waiting hold              | 4/4   | 7/7     | 6/7       | 6/6      |
+| Swap the first two waiters before reassigning a released copy | 0/4   | 0/7     | 0/7       | 0/6      |
+| Drop another patron's first remaining ready hold              | 2/4   | 3/7     | 2/7       | 2/6      |
+
+Four of eight first submissions, two of nine repairs and one of eight commits failed the correct extension and were unmeasured for all seven faults.
+The other unsuccessful trial retained its initial commit, whose tests passed every variant.
+Accepted commits form a subset of committed results, and repairs can repeat the same tests.
+Across the six accepted suites, 30 of 42 suite and fault pairs produced assertion failures.
+These seven handpicked defects overlap in their effects and do not measure general coverage.
+For example, a count assertion alone can expose partial cancellation without checking which holds remain.
+
 ## Cases for review
 
 - In `holds-contracts-20261221`, the first holds test checked out A's copy, supplied another for B, then expected A's completed hold to expire.
@@ -108,7 +139,10 @@ The original run was saved under `evals/results/reference-baseline-20261221.json
 The replay used Ruby 4.0.5 and working changes on `cd1a8f9` with evaluator SHA-256 `73cd49f6d686101520a3fbc8606e7ad8b8417e38567c3875ec032a85b589c527`.
 The sensitivity replay used the same Ruby with working changes on `db6d354` and evaluator SHA-256 `f8f84188db84112cd834254d7a93405512f4164d096e7fece56fa4fb415f13ef`.
 Its separate output is `evals/results/sensitivity-baseline-20261221.json`.
-Both runs selected the same trials and reproduced the same project and extended reference counts, tree IDs, saved verdicts and tokens.
+The holds replay used working changes on `8340298` with evaluator SHA-256 `c115993aed20e79a29d57812a81bd885bfcd1800c761645ce7aff07bbbcefe37`.
+Its separate output is `evals/results/holds-faults-20261221.json`.
+All three runs selected the same trials and reproduced the same project and extended reference counts, tree IDs, saved verdicts and tokens.
+The holds replay also reproduced every prior sensitivity classification.
 Of 75 trial directories with a score or verification log, six were under replay directories and 32 others had different fixture digests.
 All 37 included trials had verification logs and earlier evaluator digests.
 Their conditions, prompts, models, repair policies and public checks varied.

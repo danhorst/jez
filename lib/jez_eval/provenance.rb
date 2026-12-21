@@ -32,7 +32,7 @@ module JezEval
   class Provenance
     ROOT = File.expand_path("../..", __dir__)
     ANALYZERS = %w[flay flog reek rubocop].freeze
-    INPUTS = %w[lib/**/*.rb bin/jez-eval scripts/*.rb exe/jez
+    INPUTS = %w[lib/**/*.rb evals/faults/*.yml bin/jez-eval scripts/*.rb exe/jez
                 .reek.yml .rubocop.yml Gemfile Gemfile.lock mise.toml].freeze
 
     def initialize(shell: Shell.new)

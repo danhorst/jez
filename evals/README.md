@@ -270,6 +270,35 @@ A difference can reflect an interface change or an incidental implementation det
 Check the failure against the task before attributing it to a specific behavior.
 Sensitivity never affects grading, repair prompts or enforcement.
 
+### Curated holds faults
+
+The initial holds reference lacks `cancel_holds`.
+To check behavior beyond API presence, the evaluator also runs each eligible holds follow-up suite on seven faulty copies of the extended reference.
+The [fault plan](faults/holds.yml) pins the expected implementation digest and specifies one independent replacement per variant.
+The evaluator fingerprint covers this private plan, which stays outside the fixture and the installed skill.
+Each variant starts in a fresh directory with the same submitted tests and helpers.
+No variant runs on an initial stage or a different fixture.
+
+The correct extended reference is the control.
+A suite must pass it with at least one executed test before any fault runs.
+A project failure does not exclude a proposal from these observations.
+Each eligible entry in `faults` retains the Minitest evidence and an `outcome`.
+
+| Outcome       | Meaning                                                                                                          |
+| ------------- | ---------------------------------------------------------------------------------------------------------------- |
+| `detected`    | An assertion failed without runtime errors.                                                                      |
+| `survived`    | The nonempty suite passed with the fault present.                                                                |
+| `errors`      | The suite reported runtime errors, possibly alongside failures.                                                  |
+| `unmeasured`  | The control did not pass a nonempty suite.                                                                       |
+| `unavailable` | The variant could not be applied or measured reliably, including a changed reference, load failure or empty run. |
+
+A missing or unreadable plan leaves a `faults_unavailable` explanation.
+Replay summaries tally each fault separately for first attempts, repairs and commits.
+Cohort summaries count committed suite and fault pairs, grouping errors and missing evidence as unresolved.
+Fault outcomes never enter prompts, verification, acceptance or grading.
+A detection can come from a downstream effect, and survival alone cannot tell whether a test reached the faulty behavior.
+When the reference changes, review the replacements and rerun the contract probes in `tests/test_holds_faults.rb` before using the updated plan.
+
 ### Replay a trusted archive
 
 From the project root with the fixture Ruby and Rake already installed, choose an unused output file.
