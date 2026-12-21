@@ -2,9 +2,12 @@
 
 require_relative "../lib/jez"
 
-if ARGV.first == "check"
+if %w[verify check].include?(ARGV.first)
   require_relative "../lib/jez/check"
-  exit Jez::Check.new.run(ARGV.drop(1))
+  command = ARGV.shift
+  exit Jez::Check.new.run(ARGV) if command == "check"
+
+  exit Jez::Check.new("verify", help: Jez::Check::VERIFY_HELP).run(ARGV)
 end
 
 require_relative "../lib/jez/decision"
@@ -24,6 +27,7 @@ when [], ["--help"], ["-h"]
       decide   Choose a design mode, compare examples, or sketch a plan.
       install  Install the Jez skill for your agents.
       check    Report Ruby quality regressions in changed files.
+      verify   Verify the staged tree or a commit against project policy.
       skill    Print the bundled skill instructions.
       path     Print the bundled skill directory.
 

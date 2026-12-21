@@ -33,13 +33,18 @@ module JezEval
       FileUtils.cp(artifact("score.json"), artifact("initial-score.json"))
       before = @initial.run.workspace.head
       files = acceptance_tests
-      run = @initial.run.with_transcript(converse)
-      verdicts = @initial.verdicts + follow_up_verdicts(run, files)
+      run, checks = attempt
+      verdicts = @initial.verdicts + checks + follow_up_verdicts(run, files)
       record_evidence(run, before)
       @initial.with(run:, verdicts:)
     end
 
     private
+
+    def attempt
+      run = @initial.run.with_transcript(converse)
+      @agent.verify(run, @initial.directory, "follow_up")
+    end
 
     def artifact(name) = File.join(@initial.directory, name)
 
@@ -75,8 +80,10 @@ module JezEval
       File.write(artifact("follow-up.diff"), changes.patch)
     end
 
+    def follow_up_cost(run) = run.cost_since(@initial.run)
+
     def evidence(run, before)
-      { initial_commit: before, follow_up_cost_usd: run.transcripts.last.cost,
+      { initial_commit: before, follow_up_cost_usd: follow_up_cost(run),
         uncommitted_changes: run.uncommitted_changes, design_review: "pending; use evals/design-review.md" }
     end
   end

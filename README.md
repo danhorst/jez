@@ -49,6 +49,9 @@ You can read the instructions with `jez skill` and find the installed gem's skil
 
 ## Check a change
 
+To require tests and diagnostics before committing, see [Staged verification](references/verification.md).
+Use `jez verify --staged` for a one-time check and `jez install --git-hook` to run it on commit.
+
 Once you've [set up the optional analyzers](references/setup.md#enable-the-optional-diagnostics), run `jez check` in the project you're changing.
 By default, it looks for regressions in Ruby files that have changed since `HEAD`.
 If you've agreed to bring a whole directory up to the project's quality thresholds, give it that scope explicitly.

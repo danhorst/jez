@@ -16,9 +16,16 @@ module Jez
         --flay-mass MASS      Smallest duplicated mass Flay reports (default 16)
         -h, --help            Show this help
     HELP
+    VERIFY_HELP = "Usage: jez verify (--staged | --commit REV) [--base REV] [--strict] [--json] [--no-cache]"
+
     # A mise startup failure can return 1 or 2 on its own.
     RUNNER_CODES = { 0 => 0, 1 => 10, 2 => 20 }.freeze
     CLEAN_ENV = %w[RUBYOPT RUBYLIB BUNDLER_SETUP BUNDLER_VERSION GEM_HOME GEM_PATH].to_h { |key| [key, nil] }.freeze
+
+    def initialize(command = "check", help: HELP)
+      @command = command
+      @help = help
+    end
 
     def run(argv)
       return help if %w[--help -h].include?(argv.first)
@@ -32,18 +39,18 @@ module Jez
     private
 
     def help
-      puts HELP
+      puts @help
       0
     end
 
     def launch(argv)
-      runner = File.join(ROOT, "scripts/check.rb")
+      runner = File.join(ROOT, "scripts/#{@command}.rb")
       pid = Process.spawn(CLEAN_ENV, "mise", "-C", ROOT, "exec", "--", "ruby", "-C", Dir.pwd, runner, *argv)
       Process.wait2(pid).last.exitstatus
     end
 
     def tool_error(message)
-      warn "jez check: #{message} (set up the optional analyzers with #{File.join(ROOT, "bin/install")})"
+      warn "jez #{@command}: #{message} (set up the optional analyzers with #{File.join(ROOT, "bin/install")})"
       2
     end
   end

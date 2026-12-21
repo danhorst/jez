@@ -27,8 +27,8 @@ module JezEval
       trials = options.trials(@catalog)
       agent = @agent || options.agent
       manifest = Manifest.new(directory)
-      manifest.start(options, trials, agent)
-      run_trials(trials, Runner.new(agent:, results: directory), manifest)
+      manifest.start(options, trials)
+      run_trials(trials, Runner.new(agent:, results: directory, repairs: options.repairs), manifest)
     end
 
     def run_trials(trials, runner, manifest)

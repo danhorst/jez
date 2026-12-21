@@ -77,7 +77,7 @@ class EvalManifestTest < Minitest::Test
   private
 
   def evaluate(driver, *flags)
-    args = ["--agent", driver, "--model", "alias", "--no-rtk", *flags]
+    args = ["--agent", driver, "--model", "alias", *flags]
     agent = JezEval::Options.parse(args).agent(shell: AgentShell.new)
     assert_equal 0, run_scripted(*args, agent:)
     read_manifest(JezEval::Options.parse([*args, "--results", @results]).result_directory)
@@ -97,8 +97,13 @@ class EvalManifestTest < Minitest::Test
   def assert_driver(manifest, driver)
     assert_equal driver, manifest.dig("agent", "name")
     assert_equal "alias", manifest.dig("agent", "requested_model")
-    refute manifest.dig("agent", "rtk", "requested")
-    trial = manifest.fetch("trials").fetch("precise-late-fee-none-1")
+    assert_equal 2, manifest.fetch("schema_version")
+    refute manifest.fetch("agent").key?("rtk")
+    assert_trial(manifest.fetch("trials").fetch("precise-late-fee-none-1"), driver)
+  end
+
+  def assert_trial(trial, driver)
+    refute trial.key?("rtk")
     assert_nil trial.fetch("skill_commit")
     assert_equal ["resolved-#{driver}"], trial.dig("phases", 0, "models")
   end

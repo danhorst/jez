@@ -36,7 +36,7 @@ class EvalCodexTest < Minitest::Test
   def setup
     @results = File.realpath(Dir.mktmpdir("jez codex"))
     @shell = CodexShell.new
-    @options = JezEval::Options.parse(["--agent", "codex", "--no-rtk", "--model", "example", "--results", @results])
+    @options = JezEval::Options.parse(["--agent", "codex", "--model", "example", "--results", @results])
   end
 
   def teardown
@@ -58,7 +58,7 @@ class EvalCodexTest < Minitest::Test
     assert_equal "codex", score.fetch("agent")
     assert_nil score.fetch("cost_usd")
     assert_tokens(score)
-    refute score.fetch("rtk")
+    refute score.key?("rtk")
     assert_includes JezEval::Summary.new([outcome]).to_s, "cost unavailable"
   end
 
@@ -82,12 +82,11 @@ class EvalCodexTest < Minitest::Test
     assert_equal "no result", transcript("turn.started").outcome
   end
 
-  def test_installs_only_the_committed_skill_and_both_codex_hooks
+  def test_installs_only_the_committed_skill_and_its_edit_hook
     trial = invoked_trial
     assert_equal "$jez #{trial.fixture.task}", trial.prompt
     workspace = trial.prepare_workspace(@results, shell: JezEval::Shell.new)
-    hook = JezEval::RtkHook.new("rtk hook codex")
-    assert JezEval::Codex.new(rtk_hook: hook).prepare(workspace).fetch(:rtk)
+    assert_equal "codex", JezEval::Codex.new.prepare(workspace)
     assert_installed_skill(workspace)
     assert_hooks
   end
@@ -137,7 +136,7 @@ class EvalCodexTest < Minitest::Test
 
   def assert_hooks
     hooks = JSON.parse(File.read(File.join(@results, "codex-home", "hooks.json"))).fetch("hooks")
-    assert_equal "rtk hook codex", hooks.dig("PreToolUse", 0, "hooks", 0, "command")
+    assert_equal ["PostToolUse"], hooks.keys
     assert_equal "^apply_patch$", hooks.dig("PostToolUse", 0, "matcher")
     command = hooks.dig("PostToolUse", 0, "hooks", 0, "command")
     assert_path_exists Shellwords.split(command).first

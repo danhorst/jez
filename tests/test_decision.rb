@@ -18,7 +18,7 @@ class DecisionTest < Minitest::Test
     assert_equal output, help
 
     commands = output.scan(/^  (\w+) +/).flatten
-    assert_equal %w[decide install check skill path], commands
+    assert_equal %w[decide install check verify skill path], commands
   end
 
   def test_guide_is_no_longer_a_command
@@ -62,10 +62,26 @@ class DecisionTest < Minitest::Test
     refute_includes output, "Design plan"
   end
 
+  def test_pragmatic_first_pass_pairs_the_return_value_with_the_next_call
+    guidance = skill_section("First pass for pragmatic work")
+    expectations = ["public interface and its caller tests together in the first edit",
+                    "When a return value is specified", "return value and the result of the next public call",
+                    "leave its return value unconstrained",
+                    "first request gets it immediately and the second waits",
+                    "day N is still valid and day N + 1 expires", "oldest waiter"]
+    expectations.each { |phrase| assert_includes guidance, phrase }
+    refute_match(/Holds::|return_copy|place_hold|cancel_holds/, guidance)
+  end
+
+  def test_pragmatic_checks_guard_against_false_green_runs_and_assignment_results
+    skill = skill_section("First pass for pragmatic work")
+    assert_includes skill, "Confirm the caller tests actually ran"
+    assert_includes skill, "an assignment returns the assigned value"
+    assert_includes skill, "explicitly return `nil` on that branch"
+  end
+
   def test_bundled_skill_teaches_both_precise_choices_without_the_reference
-    skill, errors, status = jez("skill")
-    assert_predicate status, :success?, errors
-    precise = skill.split(/^## /).find { |section| section.start_with?("Precise changes") }
+    precise = skill_section("Precise changes")
     assert_includes precise, "Keep new business calculations out of rendering"
     assert_includes precise, "named method or a small object"
     assert_includes precise, "move the decision behind the call"
@@ -93,6 +109,12 @@ class DecisionTest < Minitest::Test
   end
 
   private
+
+  def skill_section(heading)
+    skill, errors, status = jez("skill")
+    assert_predicate status, :success?, errors
+    skill.split(/^## /).find { |section| section.start_with?(heading) }
+  end
 
   def assert_recommendation(choice, label)
     output, _, status = jez("decide", input: "#{choice}\n")

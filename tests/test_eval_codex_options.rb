@@ -6,7 +6,7 @@ class EvalCodexOptionsTest < Minitest::Test
   include EvalSupport
 
   def test_cli_selects_a_driver_without_changing_the_fixture_matrix
-    options = JezEval::Options.parse(%w[--agent codex --no-rtk --results output])
+    options = JezEval::Options.parse(%w[--agent codex --results output])
     default = JezEval::Options.parse([])
     assert_instance_of JezEval::Claude, default.agent(shell: RecordingShell.new)
     assert_instance_of JezEval::Codex, options.agent
@@ -19,13 +19,13 @@ class EvalCodexOptionsTest < Minitest::Test
     assert_raises(JezEval::UsageError) { JezEval::Options.parse(%w[--agent codex --budget 3]) }
   end
 
-  def test_the_codex_probe_targets_the_codex_hook
+  def test_neither_driver_probes_shell_filters_on_path
     Dir.mktmpdir do |directory|
       path = File.join(directory, "rtk")
       File.write(path, "", perm: 0o755)
       shell = RecordingShell.new
-      probe(directory, shell)
-      assert_equal [[path, "hook", "codex", "--help"]], shell.probes
+      build_agents(directory, shell)
+      assert_empty shell.commands
     end
   end
 
@@ -42,10 +42,10 @@ class EvalCodexOptionsTest < Minitest::Test
 
   def labels(options) = options.trials(JezEval::Catalog.new(FIXTURES)).map(&:label)
 
-  def probe(directory, shell)
+  def build_agents(directory, shell)
     previous = ENV.fetch("PATH")
     ENV["PATH"] = directory
-    JezEval::Options.parse(%w[--agent codex]).agent(shell:)
+    %w[claude codex].each { |driver| JezEval::Options.parse(["--agent", driver]).agent(shell:) }
   ensure
     ENV["PATH"] = previous
   end

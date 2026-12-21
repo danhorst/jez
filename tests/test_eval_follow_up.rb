@@ -12,13 +12,13 @@ class EvalFollowUpTest < Minitest::Test
     @results = File.realpath(Dir.mktmpdir("jez-follow-up"))
   end
 
-  def teardown
-    FileUtils.remove_entry(@results)
-  end
+  def teardown = FileUtils.remove_entry(@results)
 
   def test_follow_up_preserves_initial_score_and_checks_both_requirements
     outcome = shipping(extend_shipping)
     assert_correctness(outcome)
+    gate = verdict(outcome, "quality gate")
+    assert gate.passed, gate.detail
     assert_change_evidence(outcome.directory)
     assert_stages(outcome.directory)
     assert_mixed_summary(outcome)

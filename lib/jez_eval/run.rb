@@ -14,6 +14,10 @@ module JezEval
       transcripts.sum(&:cost) if transcripts.all?(&:cost)
     end
 
+    def cost_since(previous)
+      with(transcripts: transcripts.drop(previous.transcripts.size)).cost
+    end
+
     def skills_reported? = transcripts.all?(&:skills)
 
     def skills = transcripts.flat_map(&:skills).compact

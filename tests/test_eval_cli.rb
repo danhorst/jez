@@ -21,9 +21,10 @@ class EvalCliTest < Minitest::Test
     assert_equal %w[none skill@HEAD], options.conditions.map(&:name)
   end
 
-  def test_rtk_is_automatic_and_can_be_disabled
-    assert JezEval::Options.parse([]).rtk
-    refute JezEval::Options.parse(["--no-rtk"]).rtk
+  def test_removed_shell_filter_flag_is_a_usage_error
+    error = assert_raises(JezEval::UsageError) { JezEval::Options.parse(["--no-rtk"]) }
+    assert_includes error.message, "invalid option"
+    refute_includes JezEval::Options::BANNER, "rtk"
   end
 
   def test_invoke_names_the_skill_only_in_skill_conditions

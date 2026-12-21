@@ -10,7 +10,7 @@ module Shipping
       return 0 if value.zero?
 
       percent, minimum = terms
-      [(value * percent + 50) / 100, minimum].max
+      [((value * percent) + 50) / 100, minimum].max
     end
   end
 end

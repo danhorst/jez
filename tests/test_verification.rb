@@ -24,9 +24,7 @@ class VerificationTest < Minitest::Test
     @results = File.realpath(Dir.mktmpdir("jez-verify"))
   end
 
-  def teardown
-    FileUtils.remove_entry(@results)
-  end
+  def teardown = FileUtils.remove_entry(@results)
 
   def test_published_skill_requires_review_before_a_separate_commit
     result = JezEval::Shell.new.run("ruby", "exe/jez", "skill", chdir: ROOT)
@@ -36,6 +34,14 @@ class VerificationTest < Minitest::Test
     assert_includes instructions, "independently derive the expected result"
     assert_includes instructions, "rerun the suite"
     assert_includes instructions, "leave the changes uncommitted"
+  end
+
+  def test_generated_tests_derive_state_and_amounts_independently
+    guidance = File.read(File.join(ROOT, "SKILL.md"))[/^## Derive test expectations.*?(?=^## )/m]
+    rules = ["who owns each resource after every call", "fresh setup for mutually exclusive outcomes",
+             "rounding and adjustments in contract order", "Never call the method under test"]
+    rules.each { |rule| assert_includes guidance, rule }
+    refute_match(/Holds::|FastFreight|checkout|invoice/i, guidance)
   end
 
   def test_diagnostics_trigger_repairs_without_becoming_an_implicit_commit_veto
@@ -55,6 +61,15 @@ class VerificationTest < Minitest::Test
     refute_path_exists File.join(outcome.directory, "follow-up.jsonl")
   end
 
+  def test_green_examples_do_not_excuse_an_incorrect_generated_total
+    trial = JezEval::Trial.new(fixture(FIXTURE), JezEval::Conditions::WithoutSkill.new, 1)
+    agent = ScriptedAgent.new(phase("submitted", failing_submission), phase("unchanged"))
+    runner = JezEval::Runner.new(agent:, results: @results, repairs: 2)
+    outcome = runner.run_initial(trial, scorecard: JezEval::Scorecard.new([]))
+    refute outcome.ready_for_follow_up?
+    assert_total_feedback(outcome.directory)
+  end
+
   def test_documented_checker_finds_regressions_after_commit_even_with_a_shadowing_jez
     workspace = JezEval::Workspace.create(fixture(FIXTURE), root: File.join(@results, "project"))
     install_local_skill(workspace)
@@ -67,6 +82,15 @@ class VerificationTest < Minitest::Test
   end
 
   private
+
+  def assert_total_feedback(directory)
+    text = File.read(File.join(directory, "repair-initial-1.txt"))
+    assert_includes text, "Public examples passed"
+    assert_includes text, "recompute the amount independently"
+    assert_includes text, "91.25"
+    refute_includes text, "hidden"
+    refute_path_exists File.join(directory, "repair-initial-2.txt")
+  end
 
   def assert_failed_suite(outcome)
     assert verdict(outcome, "completed").passed

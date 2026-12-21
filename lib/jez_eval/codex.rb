@@ -10,11 +10,9 @@ module JezEval
       @home = File.join(File.dirname(root), "codex-home")
     end
 
-    def prepare(rtk_hook)
+    def prepare
       Dir.mkdir(@home, 0o700)
       install_ratchet if File.file?(ratchet)
-      rtk_hook&.install(hooks)
-      { agent: "codex", rtk: rtk_hook ? true : false }
     rescue SystemCallError => error
       raise ToolError, "cannot create a fresh Codex home: #{error.message}"
     end
@@ -47,24 +45,32 @@ module JezEval
 
   # Runs the local Codex CLI with a writable fixture and its Git metadata.
   class Codex
-    attr_reader :rtk_hook
+    # Implementation and optional structural repair roles for one trial.
+    Models = Data.define(:primary, :structural)
 
-    def initialize(model: nil, shell: Shell.new, rtk_hook: nil)
-      @model = model
+    def initialize(model: nil, structural_model: nil, shell: Shell.new)
+      @models = Models.new(model, structural_model)
       @shell = shell
-      @rtk_hook = rtk_hook
+    end
+
+    def structural_agent
+      return self unless @models.structural
+
+      Codex.new(model: @models.structural, shell: @shell)
     end
 
     def prepare(workspace)
-      CodexHome.new(workspace.root).prepare(@rtk_hook)
+      home_for(workspace).prepare
+      "codex"
     end
 
     def converse(prompt, workspace:, transcript:, session: nil)
       root = workspace.root
-      home = CodexHome.new(root)
+      home = home_for(workspace)
       result = @shell.run(*command(home, session), stdin: prompt, chdir: root, env: home.environment)
       File.write(transcript, result.stdout)
-      recorded = CodexTranscript.new(transcript, session:, exit_code: result.exit_code, sessions: home.sessions)
+      recorded = CodexTranscript.new(transcript, session:, exit_code: result.exit_code,
+                                                 sessions: home.sessions, requested_model: @models.primary)
       raise ToolError, "codex recorded no thread: #{result.stderr.strip}" unless recorded.session_id
 
       recorded
@@ -72,8 +78,10 @@ module JezEval
 
     private
 
+    def home_for(workspace) = CodexHome.new(workspace.root)
+
     def command(home, session)
-      flags = @model ? ["--model", @model] : []
+      flags = @models.primary ? ["--model", @models.primary] : []
       action = session ? ["resume", session] : []
       ["codex", "exec", "--json", "--sandbox", "workspace-write", "--add-dir", ".git",
        *home.hook_flags, *flags, *action, "-"]

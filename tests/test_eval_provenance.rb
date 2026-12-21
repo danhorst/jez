@@ -23,7 +23,7 @@ class EvalProvenanceTest < Minitest::Test
   end
 
   def test_plan_records_resolved_invoked_revision_and_evaluator
-    options = JezEval::Options.parse(%w[--invoke --condition skill@HEAD --runs 2 --no-rtk])
+    options = JezEval::Options.parse(%w[--invoke --condition skill@HEAD --runs 2])
     trials = options.trials(JezEval::Catalog.new(FIXTURES))
     plan = write_plan(options, trials)
     assert_evaluator(plan.fetch("evaluator"))
@@ -54,13 +54,13 @@ class EvalProvenanceTest < Minitest::Test
     shell.define_singleton_method(:run) do |command, *args, **|
       raise JezEval::ToolError, "missing" if command == "codex"
 
-      JezEval::Shell::Result.new("rtk 1.2.3-alpha.4", "", 0) if args == ["--version"]
+      JezEval::Shell::Result.new("claude 1.2.3-alpha.4", "", 0) if args == ["--version"]
     end
     metadata = JezEval::Provenance.new(shell:)
     options = JezEval::Options.parse(%w[--agent codex])
-    settings = options.agent_settings(metadata, JezEval::RtkHook.new("rtk hook codex"))
+    settings = options.agent_settings(metadata)
     assert_nil settings.fetch(:version)
-    assert_equal "1.2.3-alpha.4", settings.dig(:rtk, :version)
+    assert_equal "1.2.3-alpha.4", metadata.version("claude")
   end
 
   private
@@ -78,7 +78,7 @@ class EvalProvenanceTest < Minitest::Test
   end
 
   def write_plan(options, trials)
-    JezEval::Manifest.new(@results).start(options, trials, options.agent)
+    JezEval::Manifest.new(@results).start(options, trials)
     JSON.parse(File.read(File.join(@results, "manifest.json")))
   end
 

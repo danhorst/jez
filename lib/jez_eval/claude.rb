@@ -10,24 +10,13 @@ module JezEval
     TOOLS = (%w[Read Edit Write Glob Grep Skill] + (SHELL + JEZ).map { |command| "Bash(#{command})" })
             .freeze
 
-    RTK_TOOLS = %w[git rake ls read grep wc diff find].map { |command| "Bash(rtk #{command}:*)" }.freeze
-
-    attr_reader :rtk_hook
-
-    def initialize(model: nil, budget: nil, shell: Shell.new, rtk_hook: nil)
+    def initialize(model: nil, budget: nil, shell: Shell.new)
       @model = model
       @budget = budget
       @shell = shell
-      @rtk_hook = rtk_hook
     end
 
-    def prepare(workspace)
-      return { agent: "claude", rtk: false } unless @rtk_hook
-
-      @rtk_hook.install(File.join(workspace.root, ".claude", "settings.json"))
-      workspace.exclude(".claude/")
-      { agent: "claude", rtk: true }
-    end
+    def prepare(_workspace) = "claude"
 
     def converse(prompt, workspace:, transcript:, session: nil)
       root = workspace.root
@@ -42,8 +31,7 @@ module JezEval
 
     def command(session)
       ["claude", "--print", "--setting-sources", "project", "--output-format", "stream-json", "--verbose",
-       "--permission-mode", "acceptEdits", *optional_flags(session), "--allowedTools", *TOOLS,
-       *(@rtk_hook ? RTK_TOOLS : [])]
+       "--permission-mode", "acceptEdits", *optional_flags(session), "--allowedTools", *TOOLS]
     end
 
     def optional_flags(session)

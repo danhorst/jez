@@ -22,14 +22,14 @@ This demonstrates harness behavior, not superiority of the reference design or e
 
 ## Agent setup
 
-The condition prepares the fixture first so the agent can add its own settings alongside the skill.
-Each agent implements `prepare(workspace)` and returns the settings it applied for the score.
-Both drivers probe for their own RTK hook once per batch unless `--no-rtk` is set.
-Claude installs project settings and allows the rewritten commands on each invocation.
+The condition installs the selected skill and its edit hook before the driver starts.
+When verification is enabled, the harness installs the pre-commit hook independently of the skill condition.
+Each driver prepares its workspace and returns its name for the score.
+Claude loads only project settings and receives the same tool permissions on initial and resumed turns.
 Codex uses a fresh home outside the Git tree for the trial's hooks and resumable session.
 The repository skill lives in `.agents/skills/jez` so the no-skill condition can run without personal skills.
 Claude reports usage per phase and Codex reports cumulative thread totals, so each transcript owns how its usage combines with earlier phases.
-The score records whether the hook was installed, without assuming any particular command was rewritten.
+The evaluator leaves shell output filtering to the environment.
 
 ## Batch evidence
 

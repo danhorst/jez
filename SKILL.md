@@ -10,6 +10,43 @@ Treat metrics and structural preferences as evidence.
 Accept a spec path, mode, or paths in scope.
 For installation or project defaults, see [Setup](references/setup.md).
 
+## Derive test expectations
+
+Before writing an assertion, work out the expected result independently from the public contract and existing caller behavior.
+For stateful tests, trace who owns each resource after every call.
+Use separate tests with fresh setup for mutually exclusive outcomes.
+For example, test completion and expiry separately.
+A completed request cannot later expire.
+Check who is still eligible immediately before advancing the clock.
+
+For calculations, work through one concrete input in the caller's units.
+Apply rates, minimums, rounding and adjustments in contract order, then include only the components this caller returns.
+Use an independently calculated expected value.
+Never call the method under test to compute it.
+
+## First pass for pragmatic work
+
+For a small new capability, implement the full requested public interface and its caller tests together in the first edit.
+Run the suite in this turn before staging or committing.
+Confirm the caller tests actually ran.
+A successful Rake task can run zero tests.
+If a test cannot load the implementation, create it now and rerun the suite.
+
+For a shared resource, route arrivals, returns and releases through one operation when they follow the same rule.
+In Ruby, an assignment returns the assigned value.
+If the contract says `nil`, update the state and explicitly return `nil` on that branch.
+Keep the recipient as the result on the transfer branch when required.
+
+Test the **same operation** with and without a recipient.
+When a return value is specified, assert both the return value and the result of the next public call.
+For an operation that promises only a state change, verify it through a public query and leave its return value unconstrained.
+
+- With an empty FIFO queue, return one resource, check the specified result with an assertion such as `assert_nil`, then prove the first request gets it immediately and the second waits.
+- With a nonempty FIFO queue, return one resource, check the oldest waiter receives it and verify the caller gets the promised result.
+
+For “older than N days”, test that day N is still valid and day N + 1 expires.
+Count from the event that starts the window and restart it on reassignment when required.
+
 ## Before every commit
 
 **Run checks first, read their results, then commit in a separate tool call.**
@@ -20,11 +57,31 @@ Save the starting Git SHA before editing and reuse it through follow-ups.
 Continue fixing failures within scope until the tests pass or a concrete blocker prevents progress.
 Run the project suite, independently derive the expected result from the contract, fix the cause and rerun the suite.
 Do not guess a new expectation or weaken an assertion.
+If setup contradicts the scenario, split the cases and retain coverage of both outcomes.
 If required checks remain blocked, leave the changes uncommitted unless an intentionally failing checkpoint was requested.
+
+**When the project enforces [verification](references/verification.md), stage the intended changes and run `jez verify --staged --base START_SHA`.**
+Use the project’s verifier and add `--strict` for strict boundaries.
+This runs the suite and diagnostics together.
+If the repository installed a Jez pre-commit hook, run it before committing to check the same policy.
+On failure, finish the repair in this turn.
+Check the original requirements for unfinished behavior before fixing diagnostics.
+Add a caller-level test for each gap and rerun it after structural edits.
+Treat overlapping length, complexity and duplication findings on one method as a single edit.
+Extract one branch or loop body with its return value and side effects intact.
+When moving state, update all readers and writers together.
+Rerun examples and tests after each edit, then restage and repeat verification until exit 0.
+Work from the current files, including staged additions absent from HEAD.
+For ratchet findings, compare the reported lines with your diff.
+An earlier occurrence may predate your change.
+An empty shell command can exit successfully without editing anything.
+Use the edit tool directly for a small patch and confirm the intended lines changed with `git diff HEAD` or by reading back a new file.
+If nothing changed, reread the target and retry with a smaller patch in this turn.
+Never bypass a hook or grant yourself an exception.
 
 **Jez findings start a repair pass.**
 Use the executable beside this SKILL.md even if another `jez` is on PATH.
-Run these checks separately from the project root, substituting the starting SHA and actual paths.
+Without enforced verification, run these checks separately from the project root, substituting the starting SHA and actual paths.
 These examples use a project-local Codex install.
 
 - `.agents/skills/jez/exe/jez check --base START_SHA` for regressions.
@@ -32,7 +89,9 @@ These examples use a project-local Codex install.
 
 On exit 1, keep working.
 Read the findings, edit the affected code and tests, then rerun the suite and both applicable checks.
-Fix naming, layout and duplicate work directly.
+Document each new class or module with its responsibility.
+Reuse repeated reads through a local variable and simplify awkward multiline calls with named intermediate values.
+Preserve state changes and public signatures.
 When an already complex method gets worse, extract a cohesive repeated operation such as formatting, then measure again.
 Leave unrelated code alone.
 Never silence checks or lower thresholds.
@@ -69,8 +128,10 @@ Otherwise use the most specific project default or choose at the boundary being 
 - **Progressive** — Restructure within the agreed boundary when requested or when an identified obstacle blocks the change.
   Explain what the caller needs and why the current design gets in the way.
   Stop when the obstacle is gone and preserved contracts hold.
-- **Pragmatic** — Design a new capability whose interface and responsibilities are open.
-  Deliver a working slice for its caller, or stop when a prototype answers its stated question.
+- **Pragmatic** — Build a new capability through the requested public interface.
+  Cover every requested operation unless the user asks for a narrower prototype.
+  Test interleaved operations where creation order differs from completion order.
+  Check which event starts each deadline, its exact boundary, return values and errors.
 
 Proceed within existing authorization.
 Ask only about unresolved choices that materially affect scope or behavior.

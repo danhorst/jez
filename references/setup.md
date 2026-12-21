@@ -17,8 +17,6 @@ When Vercel's `skills` executable is on `PATH`, Jez uses it to install the bundl
 Otherwise Jez links the directory printed by `jez path` directly into the destinations above.
 Keep that directory available while using a linked install.
 
-For shell output filtering during interactive work, use [RTK's integration](https://github.com/rtk-ai/rtk/blob/develop/docs/guide/getting-started/supported-agents.md) for Claude Code, Codex, or Antigravity alongside Jez.
-
 ## Enable the optional diagnostics
 
 From the installed skill directory, run `./bin/install` to provision Ruby and the locked gems with mise and Bundler.

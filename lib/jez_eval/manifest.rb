@@ -13,17 +13,17 @@ module JezEval
       @path = File.join(directory, "manifest.json")
     end
 
-    def start(options, trials, agent)
+    def start(options, trials)
       validate(trials.map(&:label))
-      @document = { schema_version: 1, started_at: Time.now.utc.iso8601, evaluator: @provenance.evaluator,
-                    agent: options.agent_settings(@provenance, agent.rtk_hook), runs: options.runs,
+      @document = { schema_version: 2, started_at: Time.now.utc.iso8601, evaluator: @provenance.evaluator,
+                    agent: options.agent_settings(@provenance), runs: options.runs,
                     fixtures: fixtures(trials), trials: trials.to_h { |trial| [trial.label, plan(trial)] } }
       publish { |file| File.link(file, @path) }
     end
 
     def record(outcome)
       label = outcome.run.trial.label
-      @document.fetch(:trials).fetch(label).merge!(rtk: outcome.rtk, phases: phases(outcome.run))
+      @document.fetch(:trials).fetch(label)[:phases] = phases(outcome.run)
       publish { |file| File.rename(file, @path) }
     end
 
@@ -53,8 +53,14 @@ module JezEval
 
     def phases(run)
       run.transcripts.map do |phase|
-        { transcript: File.basename(phase.path), models: phase.models, outcome: phase.outcome }
+        info = phase_info(phase)
+        info[:requested_model] = phase.requested_model if @document.dig(:agent, :structural_model)
+        info
       end
+    end
+
+    def phase_info(phase)
+      { transcript: File.basename(phase.path), models: phase.models, outcome: phase.outcome }
     end
 
     def publish

@@ -17,23 +17,19 @@ module JezEval
   end
 
   # A scored run, and where its workspace and transcripts were kept.
-  Outcome = Data.define(:run, :verdicts, :directory, :agent_settings) do
+  Outcome = Data.define(:run, :verdicts, :directory, :agent) do
     # Outcomes of the same fixture under the same condition belong together.
-    def agent = agent_settings.fetch(:agent, "scripted")
-
     def cohort = [agent, run.fixture.name, run.condition.name]
-
-    def rtk = agent_settings.fetch(:rtk, false)
 
     def to_s
       "#{File.basename(directory)}  #{correctness.count(&:passed)}/#{correctness.size} correctness checks passed"
     end
 
-    def ready_for_follow_up? = run.fixture.follow_up? && correctness.all?(&:passed) && run.completed?
+    def ready_for_follow_up? = run.fixture.follow_up? && accepted? && run.completed?
 
     def follow_up_evaluated? = verdicts.any? { |verdict| verdict.stage == "follow_up" }
 
-    def successful? = correctness.all?(&:passed) && (!run.fixture.follow_up? || follow_up_evaluated?)
+    def successful? = accepted? && (!run.fixture.follow_up? || follow_up_evaluated?)
 
     def record
       File.write(File.join(directory, "score.json"), JSON.pretty_generate(score))
@@ -42,11 +38,15 @@ module JezEval
     private
 
     def score
-      run.summary.merge(agent:, rtk:, follow_up: follow_up_status, outcomes: run.transcripts.map(&:outcome),
+      run.summary.merge(agent:, follow_up: follow_up_status, outcomes: run.transcripts.map(&:outcome),
                         verdicts: verdicts.map(&:to_h))
     end
 
     def correctness = verdicts.select { |verdict| verdict.category == "correctness" }
+
+    def accepted?
+      verdicts.select { |item| %w[verification correctness].include?(item.category) }.all?(&:passed)
+    end
 
     def follow_up_status
       return "not configured" unless run.fixture.follow_up?
@@ -59,8 +59,8 @@ module JezEval
   class Runner
     APPROVAL = "Approved. Proceed with the plan.".freeze
 
-    def initialize(agent:, results:, suite: Suite.new, shell: Shell.new)
-      @agent = agent
+    def initialize(agent:, results:, suite: Suite.new, shell: Shell.new, repairs: nil)
+      @agent = VerifiedAgent.new(agent, repairs)
       @results = results
       @suite = suite
       @shell = shell
@@ -76,9 +76,10 @@ module JezEval
     def run_initial(trial, scorecard: Scorecard.for(trial, suite: @suite))
       directory = File.join(@results, trial.label)
       workspace = trial.prepare_workspace(directory, shell: @shell)
-      agent_settings = @agent.prepare(workspace)
-      run = attempt(trial, workspace, directory)
-      Outcome.new(run:, verdicts: scorecard.judge(run), directory:, agent_settings:).tap(&:record)
+      agent = @agent.prepare(workspace, trial)
+      run, checks = attempt(trial, workspace, directory)
+      verdicts = checks + scorecard.judge(run)
+      Outcome.new(run:, verdicts:, directory:, agent:).tap(&:record)
     end
 
     private
@@ -91,7 +92,8 @@ module JezEval
         transcripts << @agent.converse(APPROVAL, workspace:, transcript: phase(directory, 2),
                                                  session: first.session_id)
       end
-      Run.new(trial:, workspace:, transcripts:, checkpoint:)
+      run = Run.new(trial:, workspace:, transcripts:, checkpoint:)
+      @agent.verify(run, directory, "initial")
     end
 
     def approval_due?(trial, first, checkpoint)

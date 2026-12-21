@@ -1,5 +1,6 @@
 require "fileutils"
 require "optparse"
+require_relative "verification/hook"
 
 module Jez
   # Installs the bundled skill into the user locations for the selected agents.
@@ -70,6 +71,7 @@ module Jez
 
     BANNER = <<~HELP.chomp.freeze
       Usage: jez install [--claude] [--codex] [--antigravity] [--dry-run]
+      Usage: jez install --git-hook [--dry-run]
       Without agent flags, install for detected agents.
     HELP
 
@@ -83,8 +85,11 @@ module Jez
     end
 
     def run(argv)
-      install_selected(parse(argv))
-    rescue OptionParser::ParseError => error
+      options = parse(argv)
+      return Verification::Hook.new(options).install if options[:"git-hook"]
+
+      install_selected(options)
+    rescue RubyQuality::Error, OptionParser::ParseError => error
       fail_with(error.message, status: 2)
     rescue SystemCallError, InstallError => error
       fail_with(error.message)
@@ -109,10 +114,9 @@ module Jez
 
     def option_parser
       descriptions = TARGETS.map { |name, target| ["--#{name}", "Install for #{target.label}"] }
+      descriptions << ["--git-hook", "Install staged verification in this repository only"]
       descriptions << ["--dry-run", "Preview without installing"]
-      OptionParser.new(BANNER) do |parser|
-        descriptions.each { |flag, description| parser.on(flag, description) }
-      end
+      OptionParser.new(BANNER) { |parser| descriptions.each { |spec| parser.on(*spec) } }
     end
 
     def selected_targets(explicit_flags)
@@ -151,9 +155,7 @@ module Jez
       SymlinkInstallation.new(pending)
     end
 
-    def conflicting_path?(path)
-      (File.exist?(path) || File.symlink?(path)) && !installed?(path)
-    end
+    def conflicting_path?(path) = (File.exist?(path) || File.symlink?(path)) && !installed?(path)
 
     def detected_targets
       TARGETS.keys.select do |name|

@@ -9,8 +9,64 @@ Keep correctness, process observations, metric diagnostics, and design judgment 
 bin/jez-eval --fixture progressive-shipping --runs 3
 bin/jez-eval --condition none --condition skill@HEAD
 bin/jez-eval --condition skill@REVISION --invoke --model sonnet --budget 3
-bin/jez-eval --fixture precise-late-fee --condition skill@HEAD --no-rtk
+bin/jez-eval --agent codex --fixture precise-late-fee --condition skill@HEAD --verify
 ```
+
+Add `--verify` to enforce the fixture's public tests and quality gates in both stages.
+The evaluator installs a temporary pre-commit hook and independently checks each submitted tree against the fixture base.
+It checks dirty work using a private index and requires a clean submission.
+A failed verification blocks follow-up eligibility and overall success.
+Hidden tests remain separate and never supply repair feedback.
+
+With verification enabled, the evaluator runs the fixture's optional `public_examples.rb` against the exact proposed tree in a disposable directory.
+It checks even a clean, unchanged submission with passing project tests, including when the repair allowance is zero.
+These examples exercise caller behavior described in the public request.
+Follow-up attempts also run `follow-up/public_examples.rb` after the original examples.
+The agent can rerun the combined script with `mise exec -- ruby -Ilib .git/jez-follow_up-examples.rb` or use `.git/jez-initial-examples.rb` during initial repairs.
+A failing example blocks public verification and can trigger a behavior repair within the existing limit.
+An unmeasured example stops verification.
+Fixtures without examples retain their project tests and quality gates.
+The evaluator records example results in `verification.jsonl` and publishes the rerun script only for an eligible repair.
+Keep them independent of hidden tests and reference solutions.
+
+If project tests fail while public examples pass, Jez asks the agent to trace state changes or independently recompute the expected amount.
+Passing examples leave the project test requirement in force.
+When an example fails, the prompt asks for a minimal behavior fix, a regression test and a rerun before structural work.
+The same hook still requires every applicable diagnostic to pass.
+For structural repairs, Jez groups findings by file and operation.
+It associates file-level metrics with a method only when one method matches the file and first reported line.
+Recurring operations come first, followed by those with more findings.
+Each group includes the diagnostic evidence and a suggested edit that preserves the operation's return value and effects.
+The agent should rerun the examples and project suite between edits, then check the full staged tree with the hook.
+The evaluator saves each repair prompt alongside its transcript as a text file.
+A repeated finding at the same path, method or file context and measure takes priority even if line numbers move.
+Where available, the second attempt suggests a different repair.
+Each stage starts with a fresh history.
+Prompts stop at 3,000 characters and flag omitted work.
+The full findings remain in `verification.jsonl` and the agent can rerun the fixture hook to see them.
+
+By default verification is off.
+With `--verify` the driver can resume the same session up to twice per stage.
+Use `--repairs N` to enable verification with a different limit, including zero for single attempts.
+Repeated states, tool failures and unsuccessful agent turns stop repairs early.
+If the last completed Codex command was an empty shell invocation with no subsequent file edit, an eligible repair prompt recommends a direct patch and a check of the changed lines.
+This hint uses command metadata from that turn and grants no additional attempts.
+Each additional turn can incur charges.
+The manifest records the limit and transcripts, `verification.jsonl` records the public checks for each attempt, and totals include repairs.
+
+For Codex, add an optional second model for structural repairs.
+
+```sh
+bin/jez-eval --agent codex --model gpt-6-luna --structural-model gpt-6-sol --verify --condition skill@HEAD --invoke
+```
+
+The primary model handles implementation, approval and follow-up work.
+On each eligible retry, Jez checks the current proposal's project tests and public examples.
+Only when both pass and at least one non-exempt structural finding remains does the second model resume the same thread.
+Missing examples, behavior regressions and formatting-only repairs stay with the primary model.
+Both models share the stage's repair allowance, hooks and verification thresholds.
+Use an explicit primary model and either `--verify` or a positive `--repairs N`.
+The manifest records each requested model alongside the observed models.
 
 Claude Code is the default.
 Choose one driver per batch with `--agent claude` or `--agent codex`.
@@ -32,7 +88,7 @@ Local `bundle exec rake test` runs scripted agents and real analyzers without pa
 ### Driver setup
 
 Install the chosen CLI on `PATH`.
-Keep the model and RTK settings consistent across conditions within each driver.
+Keep the models and verification settings consistent across conditions within each driver.
 Use `--model` to select a model supported by that CLI.
 
 - Claude Code uses project settings and its normal login.
@@ -47,7 +103,8 @@ Use `--model` to select a model supported by that CLI.
 ### Compare token usage
 
 Use one fixture and condition to measure a small run, for example `bin/jez-eval --agent codex --fixture precise-late-fee --condition none`.
-Repeat with `--no-rtk` in a fresh directory to compare shell output filtering.
+Repeat with `--condition skill@HEAD` in a fresh directory to measure the same fixture with Jez.
+Compare initial stages separately when the runs complete different numbers of follow-ups.
 Token counts never stop an approval, follow-up or later trial.
 Claude's per-phase dollar cap still applies.
 
@@ -65,35 +122,34 @@ Treat this as a measure of work, since prices vary by model and cache policy.
 `skill@REVISION` gets the committed skill and its hook.
 Use `--invoke` to name the skill explicitly with `/jez` for Claude or `$jez` for Codex.
 `skill@HEAD` excludes uncommitted edits.
-When a compatible `rtk` is on `PATH`, the evaluator adds the selected client's shell hook to each trial, including `none`.
-Use `--no-rtk` to disable it.
-Interactive harnesses use their own [RTK setup](https://github.com/rtk-ai/rtk/blob/develop/docs/guide/getting-started/supported-agents.md).
+The evaluator leaves shell commands unchanged and does not configure external output filters.
+With `--verify`, both conditions receive the same pre-commit checks.
 
 Run only trusted fixtures and skill revisions in an isolated evaluation environment.
 The harness executes submitted Ruby code during scoring.
 Claude's shell allowlist permits Ruby.
 Codex uses the workspace-write sandbox with the trial's Git directory explicitly writable for commits.
 When the harness installs hooks it uses [one-off hook trust](https://developers.openai.com/codex/hooks/) for that invocation.
-This flag applies to all enabled hooks, so review system hooks as well as the selected skill and RTK executable.
+This flag applies to all enabled hooks, so review system hooks as well as the selected skill.
 
 ## Reproducing a batch
 
-Each driver writes a versioned `manifest.json` in its results directory before the first trial starts.
+Each driver writes a version 2 `manifest.json` in its results directory before the first trial starts.
 For the comparison above, read `evals/results/comparison/manifest.json` and `evals/results/comparison/codex/manifest.json`.
 The evaluator rejects an existing manifest, existing trial directories, or duplicate trial labels before starting any trial.
 
 - `evaluator` records the checkout commit, dirty flag, SHA-256 of the evaluator and diagnostic inputs, Ruby runtime, and analyzer versions pinned in `Gemfile.lock`.
-- `agent` records the driver and CLI version, requested model, per-phase dollar budget, and requested and detected RTK settings and version.
+- `agent` records the driver and CLI version, requested model, per-phase dollar budget, and any configured repair limit and structural model.
   An unavailable version is null.
 - `fixtures` records a SHA-256 for each complete fixture tree, including hidden tests, follow-ups, dotfiles, and references.
 - `trials` maps each trial directory to the fixture, condition, attempt, resolved skill commit, explicit invocation flag, and SHA-256 of the initial prompt.
-  After each scored trial the harness adds the applied RTK setting and the transcript filename, reported models, and outcome for each phase.
+  After each scored trial the harness adds the transcript filename, reported models, and outcome for each phase.
   An entry without `phases` has no recorded result.
 
 To repeat a trial, use the recorded evaluator checkout and compare its digest and fixture digest before interpreting scores.
 Save local changes separately for a dirty checkout because a digest cannot restore those files.
 Pass the recorded `skill_commit` as `--condition skill@<commit>` to reproduce a moving revision such as `HEAD`.
-Use `--condition none` for the control, and match the recorded invocation, model, budget, and RTK settings in a new results directory.
+Use `--condition none` for the control, and match the recorded invocation, models, budget, and verification settings in a new results directory.
 Check the reported models after the run because defaults and aliases can change.
 Claude reports model names in its stream, while Codex can also record the model in the trial's private session log.
 An empty model list means no model was observed for that phase.
@@ -114,7 +170,7 @@ Installed skill conditions omit `evals/` and `tests/` so their own bundled fixtu
 
 Results under `evals/results/<timestamp>/` include:
 
-- `score.json`: driver, current results, categories, phase outcomes, total cost, token usage, RTK hook status, leftover changes, and follow-up status.
+- `score.json`: driver, current results, categories, phase outcomes, total cost, token usage, leftover changes, and follow-up status.
 - `initial-score.json`: first-stage results, preserved before the follow-up.
 - Phase transcripts and `follow-up.jsonl` when run.
 - `change-evidence.json`: before/after commits, changed paths, diff statistics, follow-up cost, and pending review status.

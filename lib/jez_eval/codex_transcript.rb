@@ -1,25 +1,27 @@
+require "forwardable"
 require "json"
 
 module JezEval
   # One codex exec --json invocation. A resumed phase can inherit its thread ID.
   class CodexTranscript
     # A snapshot of the thread before the next resume can change its model.
-    ThreadInfo = Data.define(:id, :models)
+    ThreadInfo = Data.define(:session_id, :models, :requested_model)
 
+    EMPTY_COMMAND = %r{\A\s*(?:(?:/[^\s]+/)?(?:ba|z)?sh -l?c (?:'\s*'|"\s*"))?\s*\z}
     REQUIRED_USAGE = %w[input_tokens cached_input_tokens output_tokens].freeze
 
     attr_reader :path
 
-    def session_id = @thread.id
+    extend Forwardable
 
-    def models = @thread.models
+    def_delegators :@thread, :session_id, :requested_model, :models
 
-    def initialize(path, session:, exit_code:, sessions: nil)
+    def initialize(path, session:, exit_code:, sessions: nil, requested_model: nil)
       @path = path
       @events = File.readlines(path, encoding: "UTF-8").filter_map { |line| event(line) }
       id = last("thread.started")["thread_id"] || session
       @exit_code = exit_code
-      @thread = ThreadInfo.new(id, observed_models(sessions, id))
+      @thread = ThreadInfo.new(id, observed_models(sessions, id), requested_model)
     end
 
     def text = @events.filter_map { |record| message(record) }.join("\n")
@@ -33,6 +35,21 @@ module JezEval
 
     # Resuming a thread reports its cumulative usage, including earlier turns.
     def accumulate_usage(total) = total.merge(usage)
+
+    # A successful shell exit can conceal an empty invocation. Ignore prose and tool output.
+    def empty_command?
+      @events.reverse_each do |record|
+        type, item = record.values_at("type", "item")
+        next unless type == "item.completed" && item
+
+        kind, command = item.values_at("type", "command")
+        case kind
+        when "file_change" then return false
+        when "command_execution" then return EMPTY_COMMAND.match?(command)
+        end
+      end
+      false
+    end
 
     def outcome
       return "error" unless @exit_code&.zero?

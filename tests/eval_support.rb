@@ -12,18 +12,12 @@ module EvalSupport
   class RecordingShell
     attr_reader :commands
 
-    def initialize(probe_status: 0)
-      @probe_status = probe_status
+    def initialize
       @commands = []
     end
 
-    def last_command = commands.last.first
-
-    def probes = commands.map(&:first).select { |argv| argv.last == "--help" }
-
     def run(*argv, stdin: "", **)
       @commands << [argv, stdin]
-      return JezEval::Shell::Result.new("", "", @probe_status) if argv.last == "--help"
 
       transcript = { type: "result", subtype: "success", session_id: "abc", result: "ok" }.to_json
       JezEval::Shell::Result.new(stdout: transcript, stderr: "", exit_code: 0)
@@ -38,9 +32,7 @@ module EvalSupport
       @phases = phases
     end
 
-    def rtk_hook = nil
-
-    def prepare(_workspace) = {}
+    def prepare(_workspace) = "scripted"
 
     def converse(_prompt, workspace:, transcript:, **)
       phase = @phases.shift

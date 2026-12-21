@@ -49,7 +49,7 @@ class EvalRunnerTest < Minitest::Test
     assert_in_delta 0.5, score.fetch("cost_usd")
     assert_equal({ "input_tokens" => 20, "cache_creation_input_tokens" => 40,
                    "cache_read_input_tokens" => 60, "output_tokens" => 80 }, score.fetch("usage"))
-    refute score.fetch("rtk")
+    refute score.key?("rtk")
   end
 
   def good_holds
