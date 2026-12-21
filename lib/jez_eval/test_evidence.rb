@@ -45,6 +45,20 @@ module JezEval
     end
   end
 
+  # Only an assertion failure isolated to the initial reference demonstrates sensitivity.
+  module Sensitivity
+    INITIAL = { "failed" => "sensitive", "passed" => "passes_both", "errors" => "initial_errors",
+                "empty" => "empty" }.freeze
+
+    EXTENDED = { "failed" => "extended_failed", "empty" => "empty" }.freeze
+
+    def self.classify(initial, extended)
+      return INITIAL.fetch(initial, "unavailable") if extended == "passed"
+
+      EXTENDED.fetch(extended, "unavailable")
+    end
+  end
+
   # Replace the entire fixture test directory, including helpers and deletions.
   class ReferenceSuite
     attr_reader :stage
@@ -56,9 +70,19 @@ module JezEval
       @layers << File.join(fixture.directory, "follow-up") if stage.eql?("follow_up")
     end
 
+    def compare(source)
+      reference = measure(source)
+      return { reference: } unless stage == "follow_up"
+
+      initial_reference = ReferenceSuite.new(@fixture, "initial").measure(source)
+      sensitivity = Sensitivity.classify(initial_reference[:status], reference[:status])
+      { reference:, initial_reference:, sensitivity: }
+    end
+
     def measure(source)
+      return { status: "empty" } unless source
+
       Dir.mktmpdir("jez-reference") do |root|
-        FileUtils.cp_r(File.join(@fixture.repository, "."), root)
         overlay(root)
         replace_tests(source, root)
         TestEvidence.measure(File.realpath(root))
@@ -70,6 +94,7 @@ module JezEval
     private
 
     def overlay(root)
+      FileUtils.cp_r(File.join(@fixture.repository, "."), root)
       @layers.each { |layer| FileUtils.cp_r(File.join(layer, "reference", "lib", "."), File.join(root, "lib")) }
     end
 

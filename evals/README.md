@@ -246,6 +246,30 @@ They distinguish added, modified, removed and inherited paths, including helpers
 A modified file can retain old tests, and a new file can move old cases.
 Whole-suite counts cannot attribute individual assertions to a change or measure line or branch coverage.
 
+### Follow-up behavioral sensitivity
+
+For each follow-up proposal and scored commit, the evaluator runs the same submitted test tree on two independent reference exports.
+The score keeps the extended result under `reference` and the earlier implementation's result under `initial_reference`.
+The earlier implementation comes from the fixture, even if the agent's initial commit differs.
+Initial-stage observations never load the extension.
+
+| Sensitivity       | Interpretation                                                                                                    |
+| ----------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `sensitive`       | The suite passed the extension and failed at least one assertion on the initial reference without runtime errors. |
+| `passes_both`     | Both suites passed, so the tests showed no distinction between the two implementations.                           |
+| `initial_errors`  | The extension passed but a runtime error on the initial reference prevents an assertion comparison.               |
+| `extended_failed` | Assertions failed on the extension itself, so review compatibility first.                                         |
+| `empty`           | The extension was empty or it passed and the initial run was empty.                                               |
+| `unavailable`     | The comparison lacked usable evidence, including tool failures and load problems.                                 |
+
+The extended result determines whether to interpret the initial run.
+Inspect both status records for details, including mixed errors and failures.
+Replay tallies these outcomes separately for first submissions, repairs and commits.
+The cohort summary divides sensitive commits by all observed follow-up commits, including unsuccessful submissions.
+A difference can reflect an interface change or an incidental implementation detail.
+Check the failure against the task before attributing it to a specific behavior.
+Sensitivity never affects grading, repair prompts or enforcement.
+
 ### Replay a trusted archive
 
 From the project root with the fixture Ruby and Rake already installed, choose an unused output file.

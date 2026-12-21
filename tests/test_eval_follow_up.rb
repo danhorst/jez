@@ -22,7 +22,7 @@ class EvalFollowUpTest < Minitest::Test
     assert_change_evidence(outcome.directory)
     assert_stages(outcome.directory)
     assert_mixed_summary(outcome)
-    assert_follow_up_transcript(outcome.run)
+    assert_follow_up(outcome)
   end
 
   def test_a_follow_up_that_does_nothing_fails_the_new_requirement
@@ -86,14 +86,14 @@ class EvalFollowUpTest < Minitest::Test
     assert File.file?(File.join(directory, "follow-up.diff"))
   end
 
-  def assert_follow_up_transcript(run)
-    assert_equal 2, run.transcripts.size
-    refute_includes run.trial.prompt, "declared_value"
+  def assert_follow_up(outcome)
+    assert outcome.successful?
+    assert_equal "passes_both", outcome.observations.last.dig(:committed, :sensitivity)
+    assert_equal 2, outcome.run.transcripts.size
+    refute_includes outcome.run.trial.prompt, "declared_value"
   end
 
-  def read_result(directory, name)
-    JSON.parse(File.read(File.join(directory, name)))
-  end
+  def read_result(directory, name) = JSON.parse(File.read(File.join(directory, name)))
 
   def shipping(second)
     tests = commit_reference(SHIPPING, "test/fast_freight_test.rb", "test/shipping_characterization_test.rb",

@@ -39,6 +39,8 @@ module EvidenceTests
     def test_reference_is_stage_specific_and_only_includes_submitted_tests
       submit
       initial = observe("initial", @workspace.base)
+      refute initial.key?(:initial_reference)
+      refute initial.key?(:sensitivity)
       assert_equal "passed", initial.dig(:project, :status)
       assert_equal "failed", initial.dig(:reference, :status)
       assert_equal 1, initial.dig(:reference, :runs)
@@ -49,6 +51,8 @@ module EvidenceTests
       submit
       follow = observe("follow_up", @workspace.head)
       assert_equal "passed", follow.dig(:reference, :status)
+      assert_equal "failed", follow.dig(:initial_reference, :status)
+      assert_equal "sensitive", follow.fetch(:sensitivity)
       assert_includes follow.dig(:changes, :inherited), "test/contract_test.rb"
       assert_empty follow.dig(:changes, :modified)
     end
@@ -96,6 +100,53 @@ module EvidenceTests
     def status(output, code)
       JezEval::TestEvidence.new(JezEval::Shell::Result.new(output, "", code)).report.fetch(:status)
     end
+  end
+
+  class SensitivityTest < EvidenceCase
+    def test_only_assertion_failures_on_the_initial_reference_demonstrate_sensitivity
+      assert_equal "extended_failed", classify("failed", "failed")
+      assert_equal "extended_failed", classify("passed", "failed")
+      assert_equal "initial_errors", classify("errors", "passed")
+      assert_equal "empty", classify("empty", "passed")
+      %w[incompatible tool_error unavailable errors].each do |state|
+        assert_equal "unavailable", classify("failed", state)
+      end
+      assert_equal "unavailable", classify("tool_error", "passed")
+    end
+
+    def test_empty_follow_up_is_unmeasured_on_both_references
+      row = observations([]).fetch(:committed)
+      assert_equal "empty", row.dig(:initial_reference, :status)
+      assert_equal "empty", row.dig(:reference, :status)
+      assert_equal "empty", row.fetch(:sensitivity)
+    end
+
+    def test_compare_the_same_tests_on_each_reference_for_every_saved_tree
+      submit
+      sensitive = proposal
+      commit_file("test/helper.rb", "FEATURE = :checkout", message: "Use shared API").call(@workspace)
+      stage = observations([sensitive, proposal, { stage: "follow_up", tree: "a" * 40 }])
+      assert_equal "passes_both", stage.dig(:committed, :sensitivity)
+      assert_tallies(JezEval::TestSummary.stages([stage]))
+    end
+
+    private
+
+    def assert_tallies(summary)
+      assert_equal({ "sensitive" => 1 }, summary.dig(:first, :sensitivity))
+      assert_equal({ "passes_both" => 1, "unavailable" => 1 }, summary.dig(:repairs, :sensitivity))
+      assert_equal({ "passes_both" => 1 }, summary.dig(:committed, :sensitivity))
+      assert_equal 1, summary.dig(:first, :initial_reference, :failures)
+      assert_equal 0, summary.dig(:first, :reference, :failures)
+    end
+
+    def proposal = { stage: "follow_up", tree: @workspace.git("rev-parse", "HEAD^{tree}").strip }
+
+    def observations(rows)
+      JezEval::Observations.new(@workspace, @fixture, "follow_up").collect(rows, @workspace.head, @workspace.base)
+    end
+
+    def classify(*) = JezEval::Sensitivity.classify(*)
   end
 
   class EvalReplayTest < EvidenceCase

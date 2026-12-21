@@ -61,10 +61,10 @@ module JezEval
       files = TestInventory.new(@workspace).files(tree)
       changes = TestInventory.changes(@before, files)
       tests = files.keys.grep(Checks::CharacterizationFirst::TEST_FILE)
-      return { changes:, project: { status: "empty" }, reference: { status: "empty" } } if tests.empty?
+      return @reference.compare(nil).merge(changes:, project: { status: "empty" }) if tests.empty?
 
       @workspace.export(tree) do |source|
-        { changes:, reference: @reference.measure(source), project: TestEvidence.measure(source) }
+        @reference.compare(source).merge(changes:, project: TestEvidence.measure(source))
       end
     end
   end

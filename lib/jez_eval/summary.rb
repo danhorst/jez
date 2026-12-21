@@ -51,7 +51,7 @@ module JezEval
       stages = @outcomes.flat_map(&:observations).group_by { |row| row[:stage] }
       stages.to_h do |stage, rows|
         commits = rows.map { |item| item.fetch(:committed, {}) }
-        ["#{stage} committed tests", TestSummary.new(commits).to_s]
+        ["#{stage} committed tests", TestSummary.new(commits, stage).to_s]
       end
     end
 

@@ -1,26 +1,39 @@
 module JezEval
   # Count executions by role. Committed trees can overlap proposals.
   class TestSummary
-    def initialize(rows)
+    def initialize(rows, stage)
+      @stage = stage
       @rows = rows
     end
 
     def self.stages(stages)
+      groups(stages).transform_values { |rows| new(rows, stages.first.fetch(:stage)).counts }
+    end
+
+    def self.groups(stages)
       attempts = stages.map { |item| item.fetch(:proposals, []) }
-      { first: new(attempts.filter_map(&:first)).counts,
-        repairs: new(attempts.flat_map { |rows| rows.drop(1) }).counts,
-        committed: new(stages.map { |item| item.fetch(:committed, {}) }).counts }
+      { first: attempts.filter_map(&:first),
+        repairs: attempts.flat_map { |rows| rows.drop(1) },
+        committed: stages.map { |item| item.fetch(:committed, {}) } }
     end
 
     def counts
-      { sample: @rows.size, unchanged: @rows.count { |row| unchanged?(row[:changes]) },
-        project: totals(:project), reference: totals(:reference), conflicts: @rows.count { |row| conflict?(row) } }
+      conflicts = @rows.count { |row| conflict?(row) }
+      results = { sample: @rows.size, unchanged: @rows.count { |row| unchanged?(row[:changes]) },
+                  project: totals(:project), reference: totals(:reference), conflicts: }
+      return results unless @stage == "follow_up"
+
+      results.merge(initial_reference: totals(:initial_reference), sensitivity:)
     end
 
     def to_s
       project = totals(:project)
       statuses = totals(:reference)[:statuses].map { |key, count| "#{count} #{key}" }
-      "#{project[:runs]} runs, #{project[:assertions]} assertions on project, #{statuses.join(", ")} on reference"
+      text = "#{project[:runs]} runs, #{project[:assertions]} assertions on project, " \
+             "#{statuses.join(", ")} on reference"
+      return text unless @stage == "follow_up"
+
+      "#{text}, #{sensitivity.fetch("sensitive", 0)}/#{@rows.size} sensitive"
     end
 
     def self.aggregate(results)
@@ -30,6 +43,8 @@ module JezEval
     end
 
     private
+
+    def sensitivity = @rows.map { |row| row.fetch(:sensitivity, "unavailable") }.tally
 
     def conflict?(row)
       row.dig(:project, :status) == "passed" && row.dig(:reference, :status) == "failed"
