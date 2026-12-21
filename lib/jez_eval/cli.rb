@@ -12,9 +12,7 @@ module JezEval
     end
 
     def run(argv)
-      options = Options.parse(argv)
-      outcomes = execute(options, options.result_directory)
-      @stdout.puts "", Summary.new(outcomes), "Results: #{options.result_directory}"
+      argv.first == "replay" ? replay(*argv.drop(1)) : evaluate(Options.parse(argv))
       0
     rescue Error => error
       @stderr.puts "jez-eval: #{error.message}"
@@ -22,6 +20,18 @@ module JezEval
     end
 
     private
+
+    def evaluate(options)
+      outcomes = execute(options, options.result_directory)
+      @stdout.puts "", Summary.new(outcomes), "Results: #{options.result_directory}"
+    end
+
+    def replay(*args)
+      raise UsageError, "usage: jez-eval replay SOURCE NEW_FILE" unless args.size == 2
+
+      Replay.new(@catalog).write(*args)
+      @stdout.puts "Replay saved to #{args.last}"
+    end
 
     def execute(options, directory)
       trials = options.trials(@catalog)

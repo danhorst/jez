@@ -42,10 +42,18 @@ module JezEval
         label = staged? && stage == "initial" ? "initial #{check}" : check
         rows[label] = tally(results)
       end
-      rows
+      rows.merge(observations)
     end
 
     private
+
+    def observations
+      stages = @outcomes.flat_map(&:observations).group_by { |row| row[:stage] }
+      stages.to_h do |stage, rows|
+        commits = rows.map { |item| item.fetch(:committed, {}) }
+        ["#{stage} committed tests", TestSummary.new(commits).to_s]
+      end
+    end
 
     def staged? = @outcomes.first.run.fixture.follow_up?
 

@@ -1,0 +1,107 @@
+require "fileutils"
+require "tmpdir"
+
+module JezEval
+  # Only a completed Minitest summary can establish a test failure.
+  class TestEvidence
+    SUMMARY = /^(\d+) runs?, (\d+) assertions?, (\d+) failures?, (\d+) errors?, (\d+) skips?\s*$/
+    FIELDS = %i[runs assertions failures errors skips].freeze
+
+    def self.measure(directory)
+      new(Suite.new.run(directory)).report
+    rescue ToolError => error
+      { status: "tool_error", detail: error.message }
+    end
+
+    def initialize(result)
+      @result = result
+      values = result.stdout.scrub.scan(SUMMARY)
+      @counts = FIELDS.zip(values.first.map(&:to_i)).to_h if values.one?
+    end
+
+    def report
+      state = status
+      evidence = @counts.to_h.merge(status: state, exit_code: @result.exit_code)
+      evidence[:detail] = Checks.tail(@result).scrub.chars.last(2000).join unless state == "passed"
+      evidence
+    end
+
+    private
+
+    def status
+      return missing unless @counts
+      return "errors" if @counts.fetch(:errors).positive?
+      return "failed" if @counts.fetch(:failures).positive?
+      return "tool_error" unless @result.exit_code&.zero?
+
+      @counts.fetch(:runs) > @counts.fetch(:skips) ? "passed" : "empty"
+    end
+
+    def missing
+      return "unavailable" if @result.exit_code&.zero?
+      return "incompatible" if Checks.tail(@result).match?(/LoadError|NameError|SyntaxError|NoMethodError/)
+
+      "tool_error"
+    end
+  end
+
+  # Replace the entire fixture test directory, including helpers and deletions.
+  class ReferenceSuite
+    attr_reader :stage
+
+    def initialize(fixture, stage)
+      @stage = stage
+      @fixture = fixture
+      @layers = [fixture.directory]
+      @layers << File.join(fixture.directory, "follow-up") if stage.eql?("follow_up")
+    end
+
+    def measure(source)
+      Dir.mktmpdir("jez-reference") do |root|
+        FileUtils.cp_r(File.join(@fixture.repository, "."), root)
+        overlay(root)
+        replace_tests(source, root)
+        TestEvidence.measure(File.realpath(root))
+      end
+    rescue SystemCallError => error
+      { status: "unavailable", detail: error.message }
+    end
+
+    private
+
+    def overlay(root)
+      @layers.each { |layer| FileUtils.cp_r(File.join(layer, "reference", "lib", "."), File.join(root, "lib")) }
+    end
+
+    def replace_tests(source, root)
+      target = File.join(root, "test")
+      FileUtils.rm_rf(target)
+      FileUtils.cp_r(File.join(source, "test"), target)
+    end
+  end
+
+  # Compare blobs, including helper changes. A modified file may contain inherited cases.
+  class TestInventory
+    def initialize(workspace)
+      @workspace = workspace
+    end
+
+    def files(tree)
+      entries = @workspace.git("ls-tree", "-rz", tree, "--", "test").split("\0")
+      entries.to_h do |entry|
+        metadata, path = entry.split("\t", 2)
+        raise ToolError, "non-regular test input" unless metadata.start_with?("100")
+
+        [path, metadata]
+      end
+    end
+
+    def self.changes(before, after)
+      return { attribution: "unavailable" } unless before
+
+      common = before.keys & after.keys
+      inherited, modified = common.partition { |path| before[path] == after[path] }
+      { added: after.keys - common, removed: before.keys - common, inherited:, modified: }
+    end
+  end
+end

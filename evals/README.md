@@ -220,3 +220,57 @@ Test that failed initial results never receive the follow-up and that initial sc
 Review change spread and unnecessary abstractions using the rubric; the harness does not automate that judgment.
 
 The current harness rationale and retained diagnostic tradeoffs are recorded in [harness-design.md](harness-design.md).
+
+## Test observations and offline replay
+
+After grading each stage, the evaluator adds `observations` to the score and reports committed project counts and reference outcomes in the cohort summary.
+Verified stages have a `proposals` array in log order, with attempt zero for the first submission and positive numbers for repairs.
+The separate `committed` entry uses the score commit even when a dirty proposal differs.
+A commit can fail grading or still point to the preceding stage.
+Only the existing verification and correctness verdicts determine acceptance.
+The agent receives none of these observations.
+
+The evaluator runs the project suite in a Git export and the same submitted `test/` directory in a fresh fixture repository.
+It overlays only `reference/lib/`, then `follow-up/reference/lib/` for the second stage.
+It replaces the entire fixture test directory, including helpers, before running the fixture Rakefile.
+Reference tests, hidden tests and proposed implementation files stay out of this second run.
+A dependency on project internals can make an otherwise useful test incompatible.
+Review any assertion disagreement against the public task.
+
+Minitest summaries supply runs, assertions, failures, errors and skips.
+No matching test files, zero runs and all-skipped suites are empty.
+An absent summary, a load problem or a tool error gives no evidence of an assertion conflict.
+A conflict means the project passed and the reference reported assertion failures without runtime errors.
+File lists compare Git entries under `test/` with the fixture base or the saved initial commit for follow-up.
+They distinguish added, modified, removed and inherited paths, including helpers.
+A modified file can retain old tests, and a new file can move old cases.
+Whole-suite counts cannot attribute individual assertions to a change or measure line or branch coverage.
+
+### Replay a trusted archive
+
+From the project root with the fixture Ruby and Rake already installed, choose an unused output file.
+
+```sh
+MISE_OFFLINE=1 bin/jez-eval replay evals/results evals/results/replay-local.json
+```
+
+The source can also be a single batch.
+This command executes submitted Ruby in temporary directories, so use trusted inputs in an isolated environment.
+It uses no agent, credentials, launchers, network services or hidden grading.
+Keep the trial workspaces and their Git objects, including uncommitted trees that Git may eventually prune.
+The command reads `verification.jsonl`, `score.json`, optional `initial-score.json` and the parent manifest.
+It never substitutes current working files for saved trees.
+Missing verification leaves only committed evidence.
+Missing initial scores leave the initial commit and follow-up attribution unavailable.
+Malformed or absent inputs, missing objects and fixture mismatches appear as omissions or unavailable observations.
+
+The new JSON contains the replay evaluator fingerprint, a per-fixture and per-stage `summary` and individual `trials` keyed by source path.
+Compare each saved evaluator digest with the replay digest to identify changes in the harness.
+Only matching fixture digests and trial plans naming the scored fixture qualify.
+Paths containing a `replay`, `snapshot` or `snapshots` directory and duplicate manifest, score and verification file sets are excluded.
+The summary counts attempts, including repeated submissions, and reports how many produced numeric summaries under `measured`.
+Treat missing counts as unknown even when the sum of available counts is zero.
+Keep proposal and commit totals separate.
+Use the final score's tokens once per trial.
+
+See the [offline baseline](reference-baseline.md) for the historical sample and its limitations.

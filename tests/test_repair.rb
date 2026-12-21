@@ -38,7 +38,7 @@ class RepairTest < Minitest::Test
   def test_public_failure_is_repaired_and_both_turns_are_accounted_for
     outcome = evaluate(2, phase("done", broken), phase("fixed", fix))
     assert outcome.ready_for_follow_up?
-    assert_accounted(outcome.run)
+    assert_accounted(outcome)
     assert @agent.public_feedback?
     assert_equal [1, 0], statuses(outcome)
   end
@@ -82,7 +82,10 @@ class RepairTest < Minitest::Test
     assert_equal 0.75, outcome.run.cost
   end
 
-  def assert_accounted(run)
+  def assert_accounted(outcome)
+    proposals = outcome.observations.first.fetch(:proposals)
+    assert_equal([0, 1], proposals.map { |row| row[:attempt] })
+    run = outcome.run
     assert_equal 0.5, run.cost
     assert_equal 80, run.summary[:usage]["output_tokens"]
   end

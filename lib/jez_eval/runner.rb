@@ -31,6 +31,12 @@ module JezEval
 
     def successful? = accepted? && (!run.fixture.follow_up? || follow_up_evaluated?)
 
+    def observations
+      JSON.parse(File.read(File.join(directory, "score.json")), symbolize_names: true).fetch(:observations, [])
+    rescue SystemCallError, JSON::ParserError
+      []
+    end
+
     def record
       File.write(File.join(directory, "score.json"), JSON.pretty_generate(score))
     end
@@ -39,7 +45,11 @@ module JezEval
 
     def score
       run.summary.merge(agent:, follow_up: follow_up_status, outcomes: run.transcripts.map(&:outcome),
-                        verdicts: verdicts.map(&:to_h))
+                        verdicts: verdicts.map(&:to_h), observations: measure)
+    end
+
+    def measure
+      StageEvidence.new(directory, run.workspace, run.fixture).scored(self)
     end
 
     def correctness = verdicts.select { |verdict| verdict.category == "correctness" }
