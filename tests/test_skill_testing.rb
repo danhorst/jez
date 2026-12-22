@@ -28,6 +28,12 @@ class SkillTestingTest < Minitest::Test
     assert_match(/public call.*each prediction/i, @guidance)
   end
 
+  def test_state_trace_carries_predictions_forward_before_execution
+    assert_match(/before running.*state before.*predicted result.*state after/i, @guidance)
+    assert_match(/carry.*unchanged.*next call/i, @guidance)
+    assert_match(/same resource/i, @guidance)
+  end
+
   def test_selection_requires_competing_candidates_and_observable_order
     assert_match(/two eligible candidates/i, @guidance)
     assert_match(/first.*B received.*A is still waiting/, @guidance)

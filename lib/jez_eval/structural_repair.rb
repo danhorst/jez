@@ -1,7 +1,9 @@
+require_relative "../jez/verification/guidance"
+
 module JezEval
   # Combine signals about the same operation before suggesting an edit.
   class StructuralRepair
-    COMPLEXITY = %r{flog|Metrics/(?:AbcSize|MethodLength|CyclomaticComplexity|PerceivedComplexity)|TooManyStatements}
+    COMPLEXITY = Jez::Verification::Guidance::COMPLEXITY
     STRUCTURE = Regexp.union(COMPLEXITY, /NestedIterators|RepeatedConditional|ControlParameter|DuplicateMethodCall/,
                              /DataClump|FeatureEnvy|TooManyInstanceVariables|InstanceVariableAssumption/)
 
@@ -55,7 +57,15 @@ module JezEval
         "Move one related state group and its mutations together. Update all readers and writers in the same edit."
       end
 
+      def test_extraction
+        return Jez::Verification::Guidance::TEST_SETUP if repeated.empty?
+
+        "Split independent scenarios into focused tests with fresh setup. Preserve every assertion and call order."
+      end
+
       def extraction
+        return test_extraction if @targets.any? { |item| Jez::Verification::Guidance.test_complexity?(**item.to_h) }
+
         recurring = repeated.find { |item| COMPLEXITY.match?(item.measure) }
         if measures.include?("DuplicateMethodCall")
           return "Extract the branch using the repeated read. Pass its value once and preserve the write and return."

@@ -60,9 +60,10 @@ module JezEval
       examples.verify(report)
     end
 
-    def request(report, turn)
+    def request(report, turn, remaining)
       examples.publish
-      plan.request(**report, hint: RepairPlan.edit_hint(turn))
+      budget = remaining == 1 ? "Final repair turn." : "Repair turns left including this one: #{remaining}."
+      plan.request(**report, hint: [budget, RepairPlan.edit_hint(turn)])
     end
   end
 
@@ -78,10 +79,10 @@ module JezEval
     def perform(run, checks, limit)
       stage = StageChecks.new(checks, PublicExamples.new(run, @stage), RepairPlan.new)
       report = inspect_turn(stage, run)
-      limit.times do |index|
+      limit.downto(1).with_index(1) do |remaining, number|
         break unless retryable?(report, run)
 
-        run = resume(run, stage.request(report, run.transcripts.last), index + 1)
+        run = resume(run, stage.request(report, run.transcripts.last, remaining), number)
         report = inspect_turn(stage, run)
       end
       [run, [verdict(report)]]

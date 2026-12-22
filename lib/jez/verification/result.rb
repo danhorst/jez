@@ -1,3 +1,5 @@
+require_relative "guidance"
+
 module Jez
   module Verification
     # A failed required check and an unavailable tool both block acceptance.
@@ -59,10 +61,31 @@ module Jez
         return "jez verify: #{@data[:error]}" if @data[:error]
 
         details = @data[:diagnostics].flat_map { |scope| lines(**scope) }
-        [headline, @data.dig(:tests, :detail), *details].compact.join("\n")
+        [headline, *guidance, @data.dig(:tests, :detail), *details].compact.join("\n")
       end
 
       private
+
+      def guidance
+        return [] unless @data[:exit_code] == 1
+
+        trace = Guidance::TRACE if @data.dig(:tests, :status) == "failed"
+        [trace, *diagnostic_steps(outstanding)]
+      end
+
+      def diagnostic_steps(findings)
+        return [] if findings.empty?
+
+        setup = Guidance::TEST_SETUP if findings.any? { |item| Guidance.test_complexity?(**item) }
+        [setup, "Group findings by method. #{Guidance::RECHECK}"]
+      end
+
+      def outstanding
+        return [] unless @data[:required]
+
+        items = @data[:diagnostics].flat_map { |scope| scope.fetch(:findings, []) }
+        items.reject { |item| item[:exception] }
+      end
 
       def headline
         status = %w[passed failed blocked].fetch(@data[:exit_code])

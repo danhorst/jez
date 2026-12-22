@@ -35,7 +35,7 @@ module JezEval
     def message(tests, examples, targets)
       previous = @previous
       @previous = targets.map(&:key)
-      return examples.repair(test_failure(tests)) if examples&.failed?
+      return examples.repair(test_failure(tests) || Jez::Verification::Guidance::TRACE) if examples&.failed?
 
       [instructions, test_failure(tests, examples&.test_guidance), examples&.text, *actions(targets, previous)]
     end
@@ -48,16 +48,16 @@ module JezEval
 
     def instructions
       "Edit the current files directly, including staged additions. Fix behavior failures first. " \
-        "Start with the first operation. Make one small edit, rerun public examples and mise exec -- rake test. " \
-        "Repair any regression immediately before moving on. Preserve APIs, assertions, thresholds and hooks. " \
+        "Rerun public examples and mise exec -- rake test after the fix. Then clear all diagnostic groups. " \
+        "Fix regressions immediately. Preserve APIs, assertions, thresholds and hooks. " \
         "For ratchet, check the diff and fix new occurrences. Stage intended files and run .git/hooks/pre-commit. " \
-        "Continue through the remaining findings this turn. Commit separately after success."
+        "#{Jez::Verification::Guidance::RECHECK} Commit separately after success."
     end
 
     def test_failure(tests, advice = nil)
       return if tests[:status] == "passed"
 
-      ["Public tests failed. Derive expectations from the contract.", advice,
+      ["Public tests failed.", advice, Jez::Verification::Guidance::TRACE,
        tests[:detail].to_s[0, 650]].compact.join("\n")
     end
 

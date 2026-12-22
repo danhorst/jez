@@ -29,11 +29,15 @@ Fixtures without examples retain their project tests and quality gates.
 The evaluator records example results in `verification.jsonl` and publishes the rerun script only for an eligible repair.
 Keep them independent of hidden tests and reference solutions.
 
-If project tests fail while public examples pass, Jez asks the agent to trace state changes or independently recompute the expected amount.
+Repair prompts show the remaining stage budget, including the current turn.
+On project test failure, trace each call from the contract or independently recompute the expected amount.
+Correct the first divergence and recheck later predictions before editing assertions.
 Passing examples leave the project test requirement in force.
 When an example fails, the prompt asks for a minimal behavior fix, a regression test and a rerun before structural work.
 The same hook still requires every applicable diagnostic to pass.
 For structural repairs, Jez groups findings by file and operation.
+For complex tests, extract setup first, then separate independent scenarios if needed.
+Restage and recheck each group within the current turn.
 It associates file-level metrics with a method only when one method matches the file and first reported line.
 Recurring operations come first, followed by those with more findings.
 Each group includes the diagnostic evidence and a suggested edit that preserves the operation's return value and effects.

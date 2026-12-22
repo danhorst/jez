@@ -20,20 +20,23 @@ Use `starting state → action → expected changes → what stays unchanged`.
 Walk through the setup to confirm the required states and eligible choices exist just before the action.
 Name the public call that will verify each prediction.
 
-For each behavior change, including a follow-up, add or extend a caller test that distinguishes the new rule from the previous behavior.
-For a new API, identify a plausible wrong result and the assertion that would catch it.
-A missing method can stop the test before it checks any behavior.
-Run the focused test and confirm the new assertion ran.
-
-For stateful tests, trace who owns each resource after every call.
+Before running a stateful test, record each call in scratch notes using `state before → call → predicted result → state after`.
+Trace who owns each resource after every call.
+Carry the predicted changes, remaining order and unchanged state into the next call.
+On failure, find the first disagreement with the contract and recompute later predictions before changing an assertion.
 Use separate tests with fresh setup for mutually exclusive outcomes.
 For example, test completion and expiry separately.
 A completed request cannot later expire.
 Check who is still eligible immediately before advancing the clock.
 
+For each behavior change, including a follow-up, add or extend a caller test that distinguishes the new rule from the previous behavior.
+For a new API, identify a plausible wrong result and the assertion that would catch it.
+A missing method can stop the test before it checks any behavior.
+Run the focused test and confirm the new assertion ran.
+
 Choose test data that exposes mistakes in selection and scope.
 
-- When order matters, give the operation at least two eligible candidates.
+- When order matters, give the operation at least two eligible candidates for the same resource.
   For FIFO, enqueue B before A so alphabetical order would give the wrong result.
   After the first allocation, check that B received the item and A is still waiting.
   Allocate a second item and verify A receives it next.
@@ -91,7 +94,8 @@ On failure, finish the repair in this turn.
 Check the original requirements for unfinished behavior before fixing diagnostics.
 Add a caller-level test for each gap and rerun it after structural edits.
 Treat overlapping length, complexity and duplication findings on one method as a single edit.
-Extract one branch or loop body with its return value and side effects intact.
+In a long test, extract a named setup helper and leave the action and assertions visible.
+In production code, extract one branch or loop body with its return value and side effects intact.
 When moving state, update all readers and writers together.
 Rerun examples and tests after each edit, then restage and repeat verification until exit 0.
 Work from the current files, including staged additions absent from HEAD.

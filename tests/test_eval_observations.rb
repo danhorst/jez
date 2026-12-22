@@ -151,6 +151,8 @@ module EvidenceTests
 
   class EvalReplayTest < EvidenceCase
     def test_replay_reads_saved_proposals_and_leaves_workspace_and_artifacts_intact
+      # A background Git lock can disappear while the fingerprint reads every file.
+      @workspace.git("config", "--local", "maintenance.auto", "false")
       submit
       tree = save_proposals
       result = replay_without_changes

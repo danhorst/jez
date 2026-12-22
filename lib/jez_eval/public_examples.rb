@@ -1,3 +1,5 @@
+require_relative "../jez/verification/guidance"
+
 module JezEval
   # Exercise the submitted tree against examples written from the public request.
   # Only a permitted repair can expose examples. Grading remains independent.
@@ -19,19 +21,17 @@ module JezEval
       def test_guidance
         return unless status == "passed"
 
-        "Passing examples cover only some cases. Trace the failing setup call by call or recompute the amount " \
-          "independently. Fix the implementation if it violates the contract. Split conflicting scenarios and " \
-          "keep both assertions. Never copy the observed result."
+        "Passing examples cover only some cases. Split conflicting scenarios and keep both assertions."
       end
 
       def repair(test_failure)
         [
           "Make a minimal behavior fix now. Read the affected code, edit it and add a regression test.",
           test_failure, text,
-          "Trace each failed operation through its state changes and return value. " \
           "Keep the current data model until the examples and project tests pass. Rerun the command above.",
           "Then stage your changes, run .git/hooks/pre-commit and address its findings one group at a time. " \
-          "Recheck behavior after each edit. Keep all tests, thresholds and hooks intact. Commit separately once green."
+          "#{Jez::Verification::Guidance::RECHECK} " \
+          "Keep tests, thresholds and hooks intact. Commit separately once green."
         ].compact.join("\n")
       end
     end

@@ -73,6 +73,7 @@ class HybridRepairTest < Minitest::Test
       result, verdicts = exercise(options.agent(shell:), directory, options.repairs)
       assert_enforcement(result, verdicts)
       assert_routing(shell.calls)
+      assert_budget(directory)
       assert_manifest(options, result, directory)
     end
   end
@@ -82,6 +83,13 @@ class HybridRepairTest < Minitest::Test
   def assert_enforcement(result, verdicts)
     assert_equal "failed", verdicts.first.status
     assert_equal 290, result.tokens.uncached_input
+  end
+
+  def assert_budget(directory)
+    first, last = Dir[File.join(directory, "repair-initial-*.txt")].map { |path| File.read(path) }
+    assert_includes first, "Repair turns left including this one: 2"
+    assert_includes last, "Final repair turn"
+    assert_includes last, "first divergence"
   end
 
   def assert_routing(calls)
