@@ -15,6 +15,11 @@ For installation or project defaults, see [Setup](references/setup.md).
 Before writing an assertion, work out the expected result independently from the public contract and existing caller behavior.
 Assert only promised details, including return values and formatting when specified.
 
+Before writing a stateful test, sketch one line per scenario.
+Use `starting state → action → expected changes → what stays unchanged`.
+Walk through the setup to confirm the required states and eligible choices exist just before the action.
+Name the public call that will verify each prediction.
+
 For each behavior change, including a follow-up, add or extend a caller test that distinguishes the new rule from the previous behavior.
 For a new API, identify a plausible wrong result and the assertion that would catch it.
 A missing method can stop the test before it checks any behavior.

@@ -17,6 +17,17 @@ class SkillTestingTest < Minitest::Test
     assert_match(/confirm.*assertion.*ran/i, @guidance)
   end
 
+  def test_stateful_scenarios_are_planned_before_writing_tests
+    planning = @guidance.partition("For each behavior change").first
+    assert_match(/before writing a stateful test.*one line per scenario/i, planning)
+    assert_match(/starting state.*action.*expected changes.*unchanged/i, planning)
+  end
+
+  def test_scenario_setup_and_observations_are_checked
+    assert_match(/setup.*required states.*eligible choices.*action/i, @guidance)
+    assert_match(/public call.*each prediction/i, @guidance)
+  end
+
   def test_selection_requires_competing_candidates_and_observable_order
     assert_match(/two eligible candidates/i, @guidance)
     assert_match(/first.*B received.*A is still waiting/, @guidance)
