@@ -33,7 +33,7 @@ Build and install the gem from the checkout to use `jez` in other projects.
 ```sh
 bundle install
 bundle exec rake build
-gem install --local pkg/jez-0.1.0.gem
+gem install --local pkg/jez-0.2.0.gem
 ```
 
 Run `jez --help` for the command list.
