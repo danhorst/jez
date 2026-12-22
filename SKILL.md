@@ -13,11 +13,29 @@ For installation or project defaults, see [Setup](references/setup.md).
 ## Derive test expectations
 
 Before writing an assertion, work out the expected result independently from the public contract and existing caller behavior.
+Assert only promised details, including return values and formatting when specified.
+
+For each behavior change, including a follow-up, add or extend a caller test that distinguishes the new rule from the previous behavior.
+For a new API, identify a plausible wrong result and the assertion that would catch it.
+A missing method can stop the test before it checks any behavior.
+Run the focused test and confirm the new assertion ran.
+
 For stateful tests, trace who owns each resource after every call.
 Use separate tests with fresh setup for mutually exclusive outcomes.
 For example, test completion and expiry separately.
 A completed request cannot later expire.
 Check who is still eligible immediately before advancing the clock.
+
+Choose test data that exposes mistakes in selection and scope.
+
+- When order matters, give the operation at least two eligible candidates.
+  For FIFO, enqueue B before A so alphabetical order would give the wrong result.
+  After the first allocation, check that B received the item and A is still waiting.
+  Allocate a second item and verify A receives it next.
+- For a bulk change, include multiple matching records and an unrelated record with existing state.
+  Use public queries or subsequent calls to verify which records changed and what stayed unchanged.
+  Check any specified count as well.
+  The right total can hide a change to the wrong record.
 
 For calculations, work through one concrete input in the caller's units.
 Apply rates, minimums, rounding and adjustments in contract order, then include only the components this caller returns.
